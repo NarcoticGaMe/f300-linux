@@ -1,0 +1,13 @@
+# Never commit dumps, vendor binaries or secrets
+*.img
+*.bin
+*.ko
+*.dtb
+*.fw
+*.apk
+*.log
+id_*
+*.pem
+*.key
+wpa_supplicant*.conf
+authorized_keys
