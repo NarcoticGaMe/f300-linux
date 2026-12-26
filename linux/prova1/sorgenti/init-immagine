@@ -1,0 +1,42 @@
+#!/bin/busybox sh
+# Prova dell'immagine, in sola RAM. Non monta e non apre MAI la memoria interna.
+# Lampada e guardiano hardware sono SOLO di /bin/guardia. Qui: riserva indipendente e testi.
+B=/bin/busybox
+$B mount -t proc proc /proc; $B mount -t sysfs sys /sys
+$B mount -t devtmpfs dev /dev; $B mkdir -p /run /dbg /tmp
+$B mount -t tmpfs run /run; $B mount -t debugfs dbg /dbg
+$B --install -s /bin
+export PATH=/bin
+DURATA=420; R=; LAMPMAX=110; RAFF=60; TMAX=70; MIS=
+for p in $(cat /proc/cmdline); do case $p in durata=*) DURATA=${p#durata=};; radice=*) R=${p#radice=};; lampmax=*) LAMPMAX=${p#lampmax=};; misura=*) MIS=misura;; volte=*) MIS=${p#volte=};; raff=*) RAFF=${p#raff=};; tmax=*) TMAX=${p#tmax=};; esac; done
+LP=$R/sys/class/gpio/gpio4/value
+dico(){ echo "PROVA1: $*" > /dev/kmsg; }
+buio(){ echo 0 > $LP; } 2>/dev/null
+echo 1 > /proc/sys/kernel/panic_on_oops; echo 0 > /proc/sys/kernel/panic
+dico "init immagine partito, $(uname -r)"
+[ -n "$R" ] && [ -x /finto.sh ] && . /finto.sh
+echo "$R" > /run/radice; : > $R/run/guardia; : > $R/run/schermo.log
+/bin/guardia "$R" $LAMPMAX $RAFF $DURATA $TMAX $MIS & GP=$!
+# Paracadute: prima spegne la lampada, poi riavvia
+( sleep $((DURATA+2*LAMPMAX+RAFF+60)); buio; sleep 1; buio; echo b > /proc/sysrq-trigger ) &
+mkdir -p /run/pstore; mount -t pstore pstore /run/pstore 2>/dev/null
+echo "Avvio..." > /run/testo
+[ -x /bin/pannello ] && /bin/pannello > /run/pannello.log 2>&1   # avvio del pannello LCD, circa 1 s
+/bin/schermo /run/testo prova > $R/run/schermo.log 2>&1 &
+[ -x /usb.sh ] && /usb.sh &
+# Il tasto del proiettore spegne SUBITO la lampada
+[ -x /bin/eventi ] && ( eventi 999999 | while read -r l; do case $l in *"tasto 116 premuto"*) : > $R/run/spegni; dico "tasto premuto: chiedo lampada spenta";; esac; done ) &
+n=0; f=0; PRE=; g=0; echo "secondi stato gradi resta zona0 zona1" > /run/gradi.txt
+while :; do
+  read ST GR RE < $R/run/guardia
+  # Con la lampada accesa il conto alla rovescia deve cambiare: fermo per 3 giri = guardia bloccata
+  if [ "$ST" = accesa ] && [ "$RE" = "$PRE" ]; then f=$((f+1)); [ $f -ge 2 ] && { buio; dico "guardia ferma: lampada spenta da init"; }; else f=0; fi; PRE=$RE
+  # Riserva: se la lampada e' accesa piu' del massimo, o la guardia non c'e' piu', la spengo io
+  if [ "$(cat $LP 2>/dev/null)" = 1 ]; then n=$((n+1)); [ $n -gt $((LAMPMAX+3)) ] && { buio; dico "riserva: lampada spenta da init"; }; else n=0; fi
+  if ! kill -0 $GP 2>/dev/null; then buio; dico "guardia finita: lampada spenta, aspetto il guardiano"; i=0
+    while [ $i -lt 15 ]; do buio; sleep 1; i=$((i+1)); done; buio; dico "riavvio di riserva"; reboot -f; sleep 5; fi
+  g=$((g+1)); [ $((g%5)) = 0 ] && { read UP z < /proc/uptime; echo "${UP%.*} $ST $GR $RE $(cat $R/sys/class/thermal/thermal_zone*/temp | tr '\n' ' ')" >> /run/gradi.txt; }
+  { if [ "$ST" = accesa ]; then echo "$GR gradi, spengo tra $RE secondi"; else echo "$GR gradi, stato: $ST"; fi
+    echo "Kernel $(uname -r | cut -c1-20), 1024x600"; } > /run/t && mv /run/t /run/testo
+  sleep 1
+done

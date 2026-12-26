@@ -1,0 +1,49 @@
+#!/bin/busybox sh
+# autonomo [SECONDI]: uso normale del proiettore. La lampada la comanda SEMPRE la guardia: qui si chiede soltanto.
+#  - a lampada spenta aspetta il segnale HDMI
+#  - pressione BREVE del tasto con segnale vivo = consenso: 3 beep, poi lampada per SECONDI (massimo 10800 = 3 ore). Una pressione, una accensione
+#  - tasto a lampada accesa: la spegne init, subito. Segnale perso da 30 s o programma video morto: lampada spenta
+#  - pressione LUNGA (oltre 3 s) a lampada spenta: rimette in moto la porta USB, se il cavo tornato non risponde
+# Toni: 1 = cavo tolto o rimesso; 2 = immagine arrivata; 3 = sto per accendere; basso = no / spenta / segnale perso
+# FILO: finche' l'immagine e' viva cambia /run/presente. Se questo programma o il video si bloccano, entro 45 s la guardia spegne la lampada da sola.
+export PATH=/bin; R=$(cat /run/radice 2>/dev/null); L=/run/autonomo.log; SEC=${1:-10800}; [ "$SEC" -le 10800 ] 2>/dev/null && [ "$SEC" -ge 5 ] || SEC=10800
+MAX=1000; HD=${HDMI:-/opt/hdmi}; EV=${EVENTI:-eventi}; U=/sys/class/udc/$(ls /sys/class/udc 2>/dev/null | head -1)/state; [ -n "$STATOUSB" ] && U=$STATOUSB
+mkdir /run/autonomo.d 2>/dev/null || { echo "gia' avviato"; exit 1; }
+ora(){ read T z < /proc/uptime; T=${T%.*}; }
+d(){ ora; echo "$T $*" >> $L; echo "AUTONOMO: $*" > /dev/kmsg; }
+suona(){ echo "$1" > /run/toni.t; mv /run/toni.t /run/toni; }
+lamp(){ read ST GR RE < $R/run/guardia; [ "$ST" = accesa ]; }
+parti(){ $HD -trapezio /run/trapezio -vol $(cat /run/hdmi.vol 2>/dev/null || echo 20) -edid /opt/hdmi.edid -stato /run/hdmi.stato -toni /run/toni >> /run/hdmi.log 2>&1 & HP=$!; }
+d "partito, lampada al massimo $SEC s per volta, $MAX volte"; echo $$ > /run/autonomo.d/pid
+killall schermo 2>/dev/null; sleep 1; parti; suona 1
+# Il tasto lo ascolta un processo a parte, che legge righe intere senza scadenza ('read -t' puo' spezzare una riga e perdere la pressione)
+( $EV 999999 2>/dev/null | { GIU=; while read -r l; do read t z < /proc/uptime; t=${t%.*}; case $l in
+   *"tasto 116 premuto"*) GIU=$t; read s z < $R/run/guardia;;
+   *"tasto 116 lasciato"*) [ -n "$GIU" ] && { q=$((t-GIU)); [ "$s" = accesa ] && q=spegni; echo $q > /run/autonomo.d/t; mv /run/autonomo.d/t /run/autonomo.d/tasto; }; GIU=;; esac; done; } ) &
+ora; PV=0; CV=$T; vivo=0; acc=0; era=0; cavo=$(cat $U 2>/dev/null); morti=0; prossimo=$T; FERMO=0; res=0; echo "attesa 0" > /run/hdmi.stato
+while :; do
+  sleep .5; ora; q=; [ -f /run/autonomo.d/tasto ] && { read q < /run/autonomo.d/tasto; rm /run/autonomo.d/tasto; }
+  # programma video
+  if ! kill -0 $HP 2>/dev/null; then morti=$((morti+1)); lamp && { : > $R/run/spegni; }; d "programma video finito ($morti), lo riavvio"; [ $morti -le 20 ] && { sleep 2; parti; }; fi
+  read S C LU < /run/hdmi.stato; case $S in vivo) [ "$C" != "$PV" ] && { PV=$C; CV=$T; };; esac 2>/dev/null
+  if [ "$S" = vivo ] && [ $((T-CV)) -le 3 ]; then [ $vivo = 0 ] && { vivo=1; d "immagine HDMI presente, $C mostrate"; suona 2; }
+  elif [ $vivo = 1 ] && [ $((T-CV)) -ge ${PERSO:-30} ]; then vivo=0; d "segnale HDMI perso"; lamp && : > $R/run/spegni; suona b; fi
+  [ $vivo = 1 ] && [ $((T-CV)) -lt ${PERSO:-30} ] && echo $T > $R/run/presente
+  if [ "$S" = arreso ]; then [ $res = 0 ] && { res=1; d "cattura non riuscita 3 volte: riprovo da solo ogni minuto"; suona bb; }; else res=0; fi
+  # lampada: cambi di stato
+  if lamp; then [ $era = 0 ] && { era=1; d "lampada ACCESA, $GR gradi"; }
+  elif [ $era = 1 ]; then era=0; FERMO=$((T+4)); d "lampada spenta, $GR gradi, accensioni fatte $acc"; suona b; fi
+  # cavo
+  c=$(cat $U 2>/dev/null); [ "$c" != "$cavo" ] && { d "USB: $cavo -> $c"; case "$cavo$c" in *configured*) [ $era = 0 ] && suona 1;; esac; cavo=$c; }
+  # ogni minuto una riga
+  [ $T -ge $prossimo ] && { prossimo=$((T+300)); for f in /run/hdmi.log $L; do [ "$(wc -c < $f)" -gt 400000 ] && { tail -n 1000 $f > /run/coda.t; cat /run/coda.t > $f; }; done 2>/dev/null; d "stato: $ST $GR gradi, video $S $C $LU, USB $c, liberi $(awk '/MemAvail/{print $2}' /proc/meminfo) kB"; }
+  # tasto
+  if [ -n "$q" ]; then
+    if [ "$q" = spegni ] || [ $era = 1 ] || [ $T -lt $FERMO ]; then d "tasto a lampada accesa: spegne"; : > $R/run/spegni
+    elif [ $q -ge 3 ]; then d "pressione lunga: riavvio la porta USB"; suona 1; G=/sys/kernel/config/usb_gadget/g/UDC; u=$(cat $G 2>/dev/null); [ -n "$u" ] && { echo "" > $G; sleep 2; echo "$u" > $G; sleep 1; ifconfig usb0 10.55.0.2 netmask 255.255.255.252 up; } 2>/dev/null
+    elif [ $vivo = 0 ] || [ $((T-CV)) -gt 1 ]; then d "tasto senza immagine: lampada negata"; suona b
+    elif [ "$ST" != spenta ]; then d "tasto, ma la guardia e' in stato $ST: negata"; suona b
+    elif [ $acc -ge $MAX ]; then d "accensioni finite ($MAX)"; suona b
+    else d "CONSENSO col tasto: accendo per $SEC s"; suona 3; sleep 2; echo $SEC > $R/run/accendi; i=0; ok=0; while [ $i -lt 4 ]; do sleep 1; i=$((i+1)); lamp && { ok=1; era=1; d "lampada ACCESA, $GR gradi"; break; }; done
+      [ $ok = 1 ] && acc=$((acc+1)) || { rm -f $R/run/accendi; d "la guardia ha rifiutato: $(dmesg | grep RIFIUTATA | tail -1 | cut -c1-90)"; suona b; }; fi; fi
+done

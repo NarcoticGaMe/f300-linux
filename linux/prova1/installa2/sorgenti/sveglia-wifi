@@ -1,0 +1,5 @@
+#!/bin/sh
+# sveglia-wifi VICINO: il Wi-Fi si addormenta dopo ~0,3 s senza traffico (lo decide il suo programma interno, il driver ignora il comando): risposte lente e, ogni tanto, sordo per 10-15 s.
+# Quindi sempre 5 piccoli ping al secondo al VICINO (il router). Restano nella rete di casa.
+[ -n "$1" ] || exit 1
+while :; do ping -q -c 100 -i 0.2 -s 8 $1 >/dev/null 2>&1 || sleep 1; done

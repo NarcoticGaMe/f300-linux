@@ -11,3 +11,36 @@ id_*
 *.key
 wpa_supplicant*.conf
 authorized_keys
+
+# Taken from your own projector, or downloaded: see docs/building.md
+/analisi/
+/backup-rk/
+/loader-rk3326/
+/chiave-ssh/
+/linux/prova1/img/
+/linux/prova1/esiti/
+/linux/prova1/costruzione/
+/linux/prova1/installa/solo-linux/
+/linux/prova1/installa2/costruzione/
+/linux/prova1/installa2/aggiornamento/
+/linux/prova1/sorgenti/bl31-originale/
+/linux/strumenti/v/
+/linux/scaricati/*
+!/linux/scaricati/apk/
+/linux/scaricati/apk/*
+!/linux/scaricati/apk/crea-min.sh
+!/linux/scaricati/video/
+/linux/scaricati/video/*
+!/linux/scaricati/video/*.sh
+!/linux/scaricati/dropbear/
+/linux/scaricati/dropbear/*
+!/linux/scaricati/dropbear/dropbear-2026.95/
+/linux/scaricati/dropbear/dropbear-2026.95/*
+!/linux/scaricati/dropbear/dropbear-2026.95/localoptions.h
+
+# Panel tables extracted from the vendor bootloader, and your own SSH address
+pannello.h
+/linux/prova1/sorgenti/pi.sh
+wpa.conf
+known_hosts
+__pycache__/

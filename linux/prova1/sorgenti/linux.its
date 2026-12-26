@@ -1,0 +1,9 @@
+/dts-v1/;
+/ { description = "Linux in RAM per F300, variante @V@"; #address-cells = <1>;
+ images {
+  kernel { data = /incbin/("kernel.lzma"); type = "kernel"; arch = "arm64"; os = "linux"; compression = "lzma"; load = <0x280000>; entry = <0x280000>; hash-1 { algo = "sha256"; }; };
+  fdt { data = /incbin/("f300-@V@.dtb"); type = "flat_dt"; arch = "arm64"; compression = "none"; hash-1 { algo = "sha256"; }; };
+  ramdisk { data = /incbin/("ramdisk-@V@.gz"); type = "ramdisk"; arch = "arm64"; os = "linux"; compression = "none"; hash-1 { algo = "sha256"; }; };
+ };
+ configurations { default = "c"; c { kernel = "kernel"; fdt = "fdt"; ramdisk = "ramdisk"; }; };
+};

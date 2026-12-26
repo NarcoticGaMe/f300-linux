@@ -1,0 +1,7 @@
+#!/bin/sh
+# trapezio ORIZZONTALE VERTICALE (da -40 a 40) | trapezio via. Resta anche dopo lo spegnimento
+F=/run/trapezio; D=/dati/trapezio; n(){ case ${1#-} in ''|*[!0-9]*) return 1;; esac; [ "$1" -ge -40 ] && [ "$1" -le 40 ]; }
+[ "$1" = 0 ] && [ "$2" = 0 ] && set -- via
+case $1 in via) rm -f $F $D; sync; echo "nessuna correzione"; exit;; '') cat $F 2>/dev/null || echo "nessuna correzione"; exit;; esac
+[ $# = 2 ] && n "$1" && n "$2" || { echo "Uso: trapezio ORIZZONTALE VERTICALE, da -40 a 40, oppure: trapezio via"; exit 1; }
+echo "$1 $2" > $F.t && mv $F.t $F && echo "$1 $2" > $D.t && mv $D.t $D && sync && echo "trapezio $1 $2"

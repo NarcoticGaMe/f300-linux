@@ -43,6 +43,17 @@ Via SSH: `stato`, `volume 40`, `trapezio 8 5`, `trapezio via`, `altoparlante`.
 
 Hardware, storia completa e dettagli sono nel [README inglese](README.md).
 
+## I programmi
+
+Sono nella cartella [`linux/`](linux), con i commenti in italiano. La versione
+installata sul proiettore è in `linux/prova1/installa2/`. Le guide sono in inglese:
+
+- [Cartelle e costruzione](docs/building.md)
+- [Note tecniche](docs/technical-notes.md): partizioni, piedini, registri
+- [Componenti](docs/components.md): provenienza e licenze
+
+La costruzione completa partendo solo da qui non è stata riprovata.
+
 ## Cosa non c'è qui
 
 Immagini delle partizioni, kernel, driver e firmware del produttore, loader

@@ -1,0 +1,4 @@
+#include "px30-u-boot.dtsi"
+/ { chosen { u-boot,spl-boot-order = "same-as-spl"; }; };
+/* Guardiano hardware: se tutto si blocca, il chip si riavvia da solo */
+&wdt { status = "okay"; };

@@ -1,0 +1,5 @@
+#!/bin/sh
+# wifi-salva: legge da standard input due righe, nome della rete in esadecimale e chiave WPA (64 cifre esadecimali). Non mostra e non registra nulla.
+umask 077; read -r S; read -r K; case $S in ''|*[!0-9a-f]*) echo "nome non valido"; exit 1;; esac; case $K in *[!0-9a-f]*) echo "chiave non valida"; exit 1;; esac; [ ${#K} = 64 ] && [ ${#S} -le 64 ] || { echo "lunghezze sbagliate"; exit 1; }
+printf 'network={\n ssid=%s\n psk=%s\n key_mgmt=WPA-PSK WPA-PSK-SHA256\n proto=RSN\n ieee80211w=1\n scan_ssid=1\n}\n' "$S" "$K" > /dati/wpa.nuova && mv /dati/wpa.nuova /dati/wpa.conf && sync || { echo "non salvato"; exit 1; }
+touch /run/wifi.cambia; echo "salvato in: $(cat /run/dati)"; i=0; while [ $i -lt 60 ]; do [ $i -gt 8 ] && [ -s /run/ip ] && { echo "COLLEGATO $(cat /run/ip)"; exit 0; }; sleep 1; i=$((i+1)); done; echo "NON COLLEGATO dopo 60 s: nome o password sbagliati, oppure rete lontana"; exit 2

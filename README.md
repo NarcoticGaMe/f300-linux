@@ -72,6 +72,12 @@ Over SSH:
 - [Safety](docs/safety.md): read this first
 - [How we got there](docs/journey.md): the whole story, including the mistakes
 - [What was inside Android](docs/android-findings.md)
+- [Source code and building](docs/building.md): folders, what you must supply, order
+- [Technical notes](docs/technical-notes.md): partitions, pins, registers
+- [Components](docs/components.md): origins and licences
+
+The programs are in [`linux/`](linux), with comments in Italian. The complete build
+has not been repeated starting from this repository alone.
 
 ## What is not in this repository
 

@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/* Proiettore F300: minimo indispensabile. eMMC, SD e USB spenti di proposito: U-Boot non puo' scrivere nulla. */
+/dts-v1/;
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/pinctrl/rockchip.h>
+#include "rk3326.dtsi"
+/ {
+	model = "Proiettore F300 (RK3326), avvio in RAM";
+	compatible = "rockchip,rk3326-f300", "rockchip,rk3326";
+	chosen { stdout-path = "serial2:1500000n8"; };
+};
+&uart2 { status = "okay"; pinctrl-names = "default"; pinctrl-0 = <&uart2m0_xfer>; };
+&gpio0 {
+	ventola-hog { gpio-hog; gpios = <RK_PC1 GPIO_ACTIVE_HIGH>; output-high; line-name = "ventola"; };
+	lampada-hog { gpio-hog; gpios = <RK_PA4 GPIO_ACTIVE_HIGH>; output-low; line-name = "lampada"; };
+};

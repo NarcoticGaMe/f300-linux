@@ -18,7 +18,8 @@ the label: we never opened it.
 ## Protections in place
 
 - The lamp never turns on by itself: it needs a button press.
-- It turns off after 3 hours, or when the chip reaches 65 °C.
+- It turns off after 3 hours, or when the chip reaches 65 °C. The 3-hour limit has
+  only been tested in simulation.
 - It turns off when there has been no valid HDMI picture for 30 seconds, when the
   fan is not being driven, or when nothing has confirmed a live picture for 45
   seconds.
@@ -26,7 +27,7 @@ the label: we never opened it.
   out of 10, in a little over 2 seconds.
 - A second, independent check covers the case where the main program hangs. It
   passed 2 deliberate hangs out of 2, reacting after 3 seconds. It also has its own
-  75 °C limit, which has never been tested on the real projector.
+  limits of 75 °C and 3 hours plus 30 seconds, tested only in simulation.
 
 ## Rules we followed
 

@@ -1,0 +1,73 @@
+#!/bin/busybox sh
+# Linux in sola RAM sul proiettore. Non monta e non apre MAI la memoria interna.
+B=/bin/busybox
+$B mount -t proc proc /proc; $B mount -t sysfs sys /sys
+$B mount -t devtmpfs dev /dev; $B mkdir -p /run /dbg /tmp
+$B mount -t tmpfs run /run; $B mount -t debugfs dbg /dbg
+$B --install -s /bin
+export PATH=/bin
+DURATA=150; TMAX=80
+for p in $(cat /proc/cmdline); do case $p in durata=*) DURATA=${p#durata=};; esac; done
+dico(){ echo "PROVA1: $*" > /dev/kmsg; }
+riavvia(){ dico "riavvio: $1"; echo "#RIAVVIO: $1" > /run/testo; sleep 2; reboot -f; sleep 5; echo b > /proc/sysrq-trigger; }
+# Paracadute indipendente: qualunque cosa succeda, riavvio forzato
+( sleep $((DURATA+90)); echo b > /proc/sysrq-trigger ) &
+dico "init partito, $(uname -r)"
+# Guardiano hardware: se questo programma o il kernel si bloccano, il chip si riavvia da solo
+G=assente
+if [ -c /dev/watchdog ]; then exec 3>/dev/watchdog && echo -n . >&3 && G=attivo; fi
+[ $G = assente ] && [ $DURATA -gt 60 ] && DURATA=60
+dico "guardiano $G"
+# Ventola = GPIO0_C1 (17), lampada = GPIO0_A4 (4)
+stato(){ # numero -> 1/0/?
+  if [ -r /sys/class/gpio/gpio$1/value ]; then cat /sys/class/gpio/gpio$1/value; return; fi
+  r=$(grep -E "^ gpio-$1 " /dbg/gpio 2>/dev/null)
+  case "$r" in *" hi"*) echo 1;; *" lo"*) echo 0;; *) echo '?';; esac; }
+ventola_su(){ # "high" imposta uscita e livello in un colpo solo
+  [ -d /sys/class/gpio/gpio17 ] || echo 17 > /sys/class/gpio/export
+  echo high > /sys/class/gpio/gpio17/direction; } 2>/dev/null
+[ -e /simulazione ] || ventola_su
+V=$(stato 17); L=$(stato 4); dico "ventola=$V lampada=$L"
+[ -e /simulazione ] && V=1
+if [ "$V" = 0 ]; then riavvia "ventola spenta"; fi
+if [ "$L" = 1 ]; then riavvia "lampada accesa: non prevista"; fi
+mkdir -p /run/pstore; mount -t pstore pstore /run/pstore 2>/dev/null; for f in /run/pstore/*; do [ -e "$f" ] && dico "giro precedente: $f $(wc -c < "$f") byte"; done
+[ "$V" = '?' ] && [ $DURATA -gt 60 ] && DURATA=60
+echo "Avvio..." > /run/testo
+/bin/schermo /run/testo > /run/schermo.log 2>&1 &
+[ -x /usb.sh ] && /usb.sh &
+mm(){ m=0; for z in /sys/class/thermal/thermal_zone*/temp; do [ -r $z ] && t=$(cat $z 2>/dev/null) && [ -n "$t" ] && [ "$t" -gt $m ] && m=$t; done; echo $((m/1000)); }
+INIZIO=$(cut -d. -f1 /proc/uptime); n=0
+while :; do
+  ORA=$(cut -d. -f1 /proc/uptime); R=$((DURATA-ORA+INIZIO)); T=$(mm)
+  [ $T -ge $TMAX ] && riavvia "troppo caldo ($T C)"
+  V=$(stato 17); [ -e /simulazione ] && V=1
+  [ "$V" = 0 ] && riavvia "ventola spenta"
+  [ "$(stato 4)" = 1 ] && [ ! -e /simulazione ] && riavvia "lampada accesa: non prevista"
+  if [ $R -le 0 ]; then
+    # Fine: se c'e' il guardiano smetto di nutrirlo, cosi' si vede che funziona. Massimo 60 secondi.
+    if [ $G = attivo ]; then dico "fine: aspetto il guardiano"; i=0
+      while [ $i -lt 60 ]; do
+        echo "#PROVA RIUSCITA
+Ora controllo il riavvio di sicurezza.
+Android torna entro $((60-i)) secondi." > /run/t; mv /run/t /run/testo
+        [ "$(stato 17)" = 0 ] && riavvia "ventola spenta"
+        [ $(mm) -ge $TMAX ] && riavvia "troppo caldo"
+        sleep 1; i=$((i+1)); done
+      dico "guardiano NON scattato"; fi
+    riavvia "prova finita"
+  fi
+  [ $G = attivo ] && echo -n . >&3
+  case "$V" in 1) FV=accesa;; *) FV="NON VERIFICATA: controlla a orecchio";; esac
+  { echo "#LINUX FUNZIONA"; echo "Ciao! Questo gira tutto in RAM."
+    echo "Android e' ancora al suo posto."; echo
+    echo "Kernel       $(uname -r) $(uname -m)"
+    echo "Memoria      $(awk '/MemTotal/{t=$2}/MemAvail/{a=$2}END{printf "%d MB, liberi %d",t/1024,a/1024}' /proc/meminfo)"
+    echo "Ventola      $FV"; echo "Temperatura  $T C (stop a $TMAX)"
+    echo "Dischi       $(ls /sys/block | grep -cE '^mmcblk[0-9]$') (0 = memoria interna scollegata)"
+    echo "Guardiano    $G"
+    echo "USB          $(cat /run/usb 2>/dev/null || echo 'non usata in questa prova')"
+    echo "Torno ad Android tra $R secondi"; } > /run/t && mv /run/t /run/testo
+  n=$((n+1)); [ $((n%10)) = 1 ] && dico "vivo t=$ORA temp=$T ventola=$V $(tail -1 /run/schermo.log)"
+  sleep 1
+done

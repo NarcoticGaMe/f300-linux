@@ -1,0 +1,41 @@
+#!/bin/sh
+# servizi: impostazioni (`backup`), firewall, SSH, Wi-Fi. Parte da init, vale per il Linux normale e per quello di soccorso.
+# In ascolto c'e' solo SSH, con la sola chiave di Arch. Nessuna strada verso Internet: serve solo essere raggiunti dalla rete locale.
+export PATH=/bin:/sbin:/usr/sbin; PROVA=; grep -qw prova=1 /proc/cmdline && PROVA=1; SOC=; [ -e /soccorso ] && SOC=1
+d(){ echo "SERVIZI: $*" > /dev/kmsg; }
+# 0. processore al massimo a 1 GHz: basta per tutto (trapezio compreso) e scalda molto meno che a 1,5
+echo 1008000 > /sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq 2>/dev/null
+# 1. firewall, prima di ogni rete
+fw=ok; for t in iptables-legacy ip6tables-legacy; do $t -P INPUT DROP && $t -P FORWARD DROP && $t -A INPUT -i lo -j ACCEPT || fw=NO; done
+iptables-legacy -A INPUT -m conntrack --ctstate ESTABLISHED -j ACCEPT && iptables-legacy -A INPUT -p tcp --dport 22 -m conntrack --ctstate NEW -j ACCEPT || fw=NO
+for x in all default; do echo 1 > /proc/sys/net/ipv6/conf/$x/disable_ipv6; done 2>/dev/null; echo 0 > /proc/sys/net/ipv4/ip_forward; ifconfig lo 127.0.0.1 up; hostname proiettore; d "firewall $fw"
+# 2. impostazioni: solo la partizione `backup`, cercata per nome. In prova la memoria interna diventa di sola lettura
+mkdir -p /dati; P=; i=0; while [ $i -lt 20 ]; do for u in /sys/class/block/mmcblk*p*/uevent; do grep -qx PARTNAME=backup $u 2>/dev/null && P=/dev/$(sed -n s/^DEVNAME=//p $u); done; [ -n "$P" ] && break; sleep .5; i=$((i+1)); done
+[ -n "$PROVA" ] && for b in /dev/mmcblk*; do blockdev --setro $b 2>/dev/null; done
+O=noatime,nosuid,nodev,noexec; if [ -n "$P" ] && [ -z "$PROVA" ] && mount -t ext4 -o $O $P /dati 2>/dev/null && [ -e /dati/.proiettore ]; then DOVE="memoria interna"; else grep -q " /dati " /proc/mounts && umount /dati; mount -t tmpfs -o size=4m,mode=700 d /dati; DOVE="RAM (si perdono allo spegnimento)"; fi
+[ -s /dati/volume ] && cp /dati/volume /run/hdmi.vol; [ -s /dati/trapezio ] && cp /dati/trapezio /run/trapezio
+mkdir -p /dati/ssh; chmod 700 /dati /dati/ssh; echo "$DOVE" > /run/dati; d "impostazioni in $DOVE, partizione ${P:-non trovata}"
+# 3. SSH
+mkdir -p /dev/pts; mount -t devpts -o mode=600,ptmxmode=666 devpts /dev/pts 2>/dev/null; umask 077
+[ -s /dati/ssh/ed25519 ] || { dropbearkey -t ed25519 -f /dati/ssh/nuova > /dev/null 2>&1 && sync && mv /dati/ssh/nuova /dati/ssh/ed25519 && rm -f /dati/ssh/nuova.pub && sync; }
+dropbearkey -y -f /dati/ssh/ed25519 | sed -n 's/^Fingerprint: //p' > /run/impronta
+ssh_su(){ dropbear -T 3 -I 900 -K 30 -r /dati/ssh/ed25519 -D /etc/ssh -p 22 -P /run/ssh.pid 2>>/run/ssh.err; }
+vivo(){ [ -s "$1" ] && kill -0 "$(cat $1)" 2>/dev/null; }
+ssh_su; d "SSH avviato, impronta $(cat /run/impronta)"
+# 4. Wi-Fi: solo la rete scritta dal proprietario in /dati/wpa.conf
+echo -n /lib/firmware > /sys/module/firmware_class/parameters/path
+cat > /run/dh <<'Z'
+#!/bin/sh
+case $1 in bound|renew) ifconfig $interface $ip netmask $subnet; echo "$ip" > /run/ip; echo "${router%% *}" > /run/vicino;; deconfig) ifconfig $interface 0.0.0.0; rm -f /run/ip;; esac
+Z
+chmod 700 /run/dh; W=; mod(){ insmod /lib/modules/$1.ko 2>/dev/null; }
+mod skw_sdio_lite; sleep 4; mod skw6316; i=0; while [ $i -lt 20 ]; do W=$(ls /sys/class/net | grep wlan | head -n 1); [ -n "$W" ] && break; sleep .5; i=$((i+1)); done; [ $fw = ok ] || { d "firewall NON attivo: Wi-Fi vietato"; W=; }; echo "$W" > /run/wifi.nome; d "scheda Wi-Fi ${W:-ASSENTE}"
+n=0; while :; do
+ vivo /run/ssh.pid || { d "SSH fermo: lo riavvio"; ssh_su; }
+ if [ -n "$W" ] && [ -s /dati/wpa.conf ]; then
+  [ -e /run/wifi.cambia ] && { rm -f /run/wifi.cambia; for p in wpa dh sv; do vivo /run/$p.pid && kill $(cat /run/$p.pid); rm -f /run/$p.pid; done; rm -f /run/ip; sleep 2; }
+  vivo /run/wpa.pid || { ifconfig $W up; wpa_supplicant -B -i $W -c /dati/wpa.conf -P /run/wpa.pid > /dev/null 2>&1; }
+  vivo /run/dh.pid || { rm -f /run/dh.pid; udhcpc -b -S -t 5 -T 3 -A 10 -x hostname:proiettore -i $W -s /run/dh -p /run/dh.pid > /dev/null 2>&1; }
+  [ -s /run/vicino ] && [ -s /run/ip ] && ! vivo /run/sv.pid && { sveglia-wifi $(cat /run/vicino) & echo $! > /run/sv.pid; }
+ fi
+ sleep 5; done

@@ -1,0 +1,6 @@
+#!/bin/sh
+# volume [0..100 | +N | -N]: volume dell'audio HDMI, al volo. Resta anche dopo lo spegnimento
+F=/run/hdmi.vol; V=$(cat $F 2>/dev/null || echo 20); N=${1:-}
+case $N in '') echo "volume $V"; exit;; +*) N=$((V+${N#+}));; -*) N=$((V-${N#-}));; esac 2>/dev/null
+case $N in ''|*[!0-9-]*) echo "Uso: volume 0..100, oppure +10, -10"; exit 1;; esac
+[ "$N" -lt 0 ] && N=0; [ "$N" -gt 100 ] && N=100; echo $N > $F.t && mv $F.t $F && echo $N > /dati/volume.t && mv /dati/volume.t /dati/volume && sync && echo "volume $N"

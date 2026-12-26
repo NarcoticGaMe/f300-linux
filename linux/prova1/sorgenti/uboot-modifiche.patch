@@ -1,0 +1,154 @@
+diff --git a/arch/arm/mach-rockchip/Kconfig b/arch/arm/mach-rockchip/Kconfig
+index 1a2e7847..3a7d71d7 100644
+--- a/arch/arm/mach-rockchip/Kconfig
++++ b/arch/arm/mach-rockchip/Kconfig
+@@ -7,7 +7,6 @@ config ROCKCHIP_PX30
+ 	select SUPPORT_SPL
+ 	select SUPPORT_TPL
+ 	select SPL
+-	select TPL
+ 	select TPL_HAVE_INIT_STACK if TPL
+ 	imply SPL_SEPARATE_BSS
+ 	imply SPL_SERIAL
+diff --git a/arch/arm/mach-rockchip/board.c b/arch/arm/mach-rockchip/board.c
+index 98c890d3..1ae7cb52 100644
+--- a/arch/arm/mach-rockchip/board.c
++++ b/arch/arm/mach-rockchip/board.c
+@@ -202,8 +202,21 @@ int board_late_init(void)
+ 	return rk_board_late_init();
+ }
+ 
++/* Quarto core: sentinella indipendente per lampada e blocchi (sorgenti/sentinella.c) */
++#include <linux/arm-smccc.h>
++#include <cpu_func.h>
++static const u8 f300_sentinella[] __aligned(8) = {
++#include "f300_sentinella.inc"
++};
+ int board_init(void)
+ {
++	struct arm_smccc_res r;
++
++	memcpy((void *)0x30100000, f300_sentinella, sizeof(f300_sentinella));
++	memset((void *)0x30101000, 0, 0x1000);
++	flush_dcache_range(0x30100000, 0x30110000);
++	invalidate_icache_all();
++	arm_smccc_smc(0xc4000003, 3, 0x30100000, 0, 0, 0, 0, 0, &r);	/* PSCI CPU_ON */
+ 	return 0;
+ }
+ 
+diff --git a/arch/arm/mach-rockchip/spl-boot-order.c b/arch/arm/mach-rockchip/spl-boot-order.c
+index d2dd5e10..3d1d85cd 100644
+--- a/arch/arm/mach-rockchip/spl-boot-order.c
++++ b/arch/arm/mach-rockchip/spl-boot-order.c
+@@ -109,6 +109,9 @@ void board_boot_order(u32 *spl_boot_list)
+ 	    read_brom_bootsource_id() == BROM_BOOTSOURCE_USB) {
+ 		spl_boot_list[idx++] = BOOT_DEVICE_RAM;
+ 	}
++	/* F300: questo programma arriva solo via USB: si parte SEMPRE e solo dalla RAM */
++	spl_boot_list[0] = BOOT_DEVICE_RAM;
++	return;
+ 
+ 	/* In case of no fdt (or only plat), use spl_boot_device() */
+ 	if (!CONFIG_IS_ENABLED(OF_CONTROL) || CONFIG_IS_ENABLED(OF_PLATDATA)) {
+diff --git a/arch/arm/mach-rockchip/spl.c b/arch/arm/mach-rockchip/spl.c
+index e989c148..461045a8 100644
+--- a/arch/arm/mach-rockchip/spl.c
++++ b/arch/arm/mach-rockchip/spl.c
+@@ -3,6 +3,8 @@
+  * (C) Copyright 2019 Rockchip Electronics Co., Ltd
+  */
+ 
++#include <linux/delay.h>
++#include <asm/io.h>
+ #include <binman_sym.h>
+ #include <cpu_func.h>
+ #include <debug_uart.h>
+@@ -107,6 +109,67 @@ __weak int arch_cpu_init(void)
+ 	return 0;
+ }
+ 
++/* F300: segnali visibili dal Pi: USB staccata sempre, n riattacchi brevi (DCTL.SftDiscon). DMA USB della ROM spento. */
++static void f300_usb_ferma(void)
++{
++	setbits_le32(0xff300804, BIT(1));
++	writel(0, 0xff300008);
++}
++
++/*
++ * La ROM chiama il 472 da dentro la gestione di un'interruzione USB: resta "attiva" e blocca
++ * tutte le altre, timer compreso. Riporto il GIC-400 allo stato iniziale.
++ */
++static void f300_gic(void)
++{
++	void *d = (void *)0xff131000, *c = (void *)0xff132000;
++
++	printf("F300: GIC RPR %x APR %x ATT %x %x %x %x\n", readl(c + 0x14), readl(c + 0xd0),
++	       readl(d + 0x300), readl(d + 0x304), readl(d + 0x308), readl(d + 0x30c));
++	writel(0, c);
++	writel(0, d);
++	for (int i = 0; i < 5; i++) {
++		writel(0xffffffff, d + 0x180 + 4 * i);
++		writel(0xffffffff, d + 0x280 + 4 * i);
++		writel(0xffffffff, d + 0x380 + 4 * i);
++	}
++	writel(0, c + 0xd0);
++	writel(0, c + 0xe0);
++}
++
++static void f300_segnale(int n)
++{
++	mdelay(1500);
++	while (n--) {
++		clrbits_le32(0xff300804, BIT(1));
++		mdelay(600);
++		setbits_le32(0xff300804, BIT(1));
++		mdelay(600);
++	}
++}
++
++/* Guardiano hardware subito: se il primo stadio si blocca, il chip si riavvia. */
++static void f300_guardiano(void)
++{
++	/* Se si blocca prima del kernel, il riavvio torna in Maskrom (lo toglie il bootcmd) */
++	writel(0xef08a53c, 0xff010200);
++	/* Orologi tutti aperti, reset del guardiano tolto, riavvio completo (spegne anche la lampada) */
++	for (int i = 0; i < 18; i++)
++		writel(0xffff0000, 0xff2b0200 + 4 * i);
++	writel(BIT(21), 0xff2b032c);
++	setbits_le32(0xff2b00c0, 0x3);
++	writel(0xff, 0xff1e0004);
++	writel(0x1d, 0xff1e0000);	/* impulso di riavvio lungo 256 cicli: con 2 il chip a volte non lo vede */
++	writel(0x76, 0xff1e000c);
++}
++
++/* Ventola accesa (GPIO0_C1) e lampada spenta (GPIO0_A4) prima di tutto il resto. */
++static void f300_ventola(void)
++{
++	clrsetbits_le32(0xff040000, BIT(4), BIT(17));
++	setbits_le32(0xff040004, BIT(4) | BIT(17));
++}
++
+ void board_init_f(ulong dummy)
+ {
+ 	int ret;
+@@ -121,6 +184,9 @@ void board_init_f(ulong dummy)
+ 	arch_cpu_init();
+ 
+ 	rockchip_stimer_init();
++	f300_ventola();
++	f300_usb_ferma();
++	f300_guardiano();
+ 
+ #ifdef CONFIG_SYS_ARCH_TIMER
+ 	/* Init ARM arch timer in arch/arm/cpu/armv7/arch_timer.c */
+@@ -143,6 +209,10 @@ void board_init_f(ulong dummy)
+ 	}
+ #endif
+ 	preloader_console_init();
++	printf("F300: origine %x, RAM %lx\n", readl(BROM_BOOTSOURCE_ID_ADDR), (ulong)gd->ram_size);
++	f300_gic();
++	/* 1 = tutto come previsto, 2 = origine diversa da USB */
++	f300_segnale(readl(BROM_BOOTSOURCE_ID_ADDR) == BROM_BOOTSOURCE_USB ? 1 : 2);
+ }
+ 
+ void spl_board_prepare_for_boot(void)

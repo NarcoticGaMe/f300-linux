@@ -1,0 +1,4 @@
+#!/bin/sh
+# stato: tutto in poche righe
+echo "acceso da $(cut -d. -f1 /proc/uptime) s, $([ -e /soccorso ] && echo SOCCORSO || echo normale), impostazioni in $(cat /run/dati)"; echo "lampada: $(cat /run/guardia)"; echo "Wi-Fi: $(cat /run/ip 2>/dev/null || echo non collegato)"; echo "impronta: $(cat /run/impronta)"
+free -m | sed -n 2p; netstat -lntu | tail -n +3; iptables-legacy -S; dmesg | grep -E "SERVIZI|Oops|BUG:|hung task" | tail -n 12

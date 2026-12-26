@@ -1,0 +1,13 @@
+#!/bin/bash
+# verifica_ram.sh: con prova-n o prova-s in RAM, controlla SSH, firewall, memoria interna (solo letture) e impronte contro la copia. Dal cavo USB.
+cd "$(dirname "$0")"; H=../sorgenti/pi.sh; K=~/f300-linux/chiave-ssh/proiettore; KH=$(mktemp); $H 'sudo -n ip link set usb0 up; sudo -n ip addr replace 10.55.0.1/30 dev usb0' </dev/null
+B=(-F none -o BatchMode=yes -o ConnectTimeout=8 -o UserKnownHostsFile=$KH -o "ProxyCommand=$H sudo -n ip addr replace 10.55.0.1/30 dev usb0 \; exec timeout 3600 nc 10.55.0.2 22"); C(){ timeout 50 ssh "${B[@]}" -i $K -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new root@10.55.0.2 "$@"; }
+echo "-- stato"; C stato </dev/null; echo "-- senza chiave"; timeout 10 ssh "${B[@]}" -o StrictHostKeyChecking=yes -o PubkeyAuthentication=no root@10.55.0.2 true </dev/null 2>/tmp/vr.txt; grep -aE "denied" /tmp/vr.txt
+echo "-- porte dal cavo"; $H 'for p in 22 23 80 5555 9000; do timeout 2 bash -c "echo > /dev/tcp/10.55.0.2/$p" 2>/dev/null && echo "$p aperta" || echo "$p chiusa"; done | tr "\n" " "; ping -c 1 -W 1 10.55.0.2 >/dev/null && echo "ping risponde" || echo "ping scartato"' </dev/null
+echo "-- memoria interna"; C 'dmesg | grep -iE "mmc[0-9]|mmcblk" | head -n 12; cat /proc/partitions | grep -E "mmcblk[0-9]$"; echo "sola lettura: $(cat /sys/class/block/mmcblk*/ro | tr -d "\n")"; grep mmcblk /proc/mounts || echo "nessuna partizione montata"; ls /sys/class/block | grep -c mmcblk; awk "/mmcblk[0-9] /{print \"richieste di scrittura:\",\$8,\"settori scritti:\",\$10}" /proc/diskstats' </dev/null
+echo "-- impronte"; D=$(C 'echo $(ls /sys/class/block | grep -E "^mmcblk[0-9]$" | head -n 1)' </dev/null); T=$(mktemp); python3 - > $T <<'P'
+import json,hashlib
+p=json.load(open(__import__('os').path.expanduser('~/f300-linux/domattina/partizioni.json'))); f=open(__import__('os').path.expanduser('~/f300-linux/backup-rk/f300-completo/emmc.img'),'rb'); L=[('inizio',0,8192)]+[(k,)+tuple(p[k]) for k in('security','uboot','trust','misc','dtbo','vbmeta','boot','recovery','backup','baseparameter','logo')]
+for n,s,c in L: f.seek(s*512); print(n,s,c,hashlib.sha256(f.read(c*512)).hexdigest())
+P
+cut -d' ' -f1-3 $T | C "while read n s c; do echo \$n \$s \$c \$(dd if=/dev/$D bs=512 skip=\$s count=\$c 2>/dev/null | sha256sum | cut -d' ' -f1); done" > $T.p; join <(awk '{print $1,$4}' $T | sort) <(awk '{print $1,$4}' $T.p | sort) | awk '{print $1, ($2==$3)?"uguale":"DIVERSA"}'; C 'awk "/mmcblk[0-9] /{print \"dopo: settori scritti\",\$10}" /proc/diskstats; dmesg | grep -E "Oops|BUG:|hung task|error -" | head -n 5; cat /run/guardia' </dev/null; rm -f $KH $T $T.p
