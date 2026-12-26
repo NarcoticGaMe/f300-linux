@@ -79,6 +79,12 @@ No partition images, vendor kernel, drivers, firmware or Rockchip loaders: they
 are not ours to redistribute. You have to take them from a dump of your own
 projector. No keys, network names or passwords either.
 
+## License
+
+GPL-2.0-or-later, see [LICENSE](LICENSE). Some parts derive from U-Boot and
+rkdeveloptool, which use the same license. You are free to use, change and share
+this project; if you distribute a modified version, share its source too.
+
 ## Credits
 
 A project by [NarcoticGaMe](https://github.com/NarcoticGaMe), with much of the

@@ -49,6 +49,12 @@ Immagini delle partizioni, kernel, driver e firmware del produttore, loader
 Rockchip: non sono nostri da ridistribuire e vanno presi dalla copia del proprio
 proiettore. Non ci sono nemmeno chiavi, nomi di rete o password.
 
+## Licenza
+
+GPL-2.0 o successiva, vedi [LICENSE](LICENSE). Alcune parti derivano da U-Boot e
+rkdeveloptool, che usano la stessa licenza. Puoi usare, modificare e condividere
+il progetto; se distribuisci una versione modificata, condividi anche i sorgenti.
+
 ## Crediti
 
 Un progetto di [NarcoticGaMe](https://github.com/NarcoticGaMe). Gran parte del
