@@ -44,3 +44,7 @@ pannello.h
 wpa.conf
 known_hosts
 __pycache__/
+/linux/prova1/ota/costruzione/
+/linux/prova1/ota/aggiornamento/
+/linux/prova1/ota/sorgenti/chiave.h
+*.f300

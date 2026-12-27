@@ -17,6 +17,7 @@ allows that without extending the GPL to the program.
 | `linux/prova1/sorgenti/cinema.c` | Ours. It links to FFmpeg, so the **compiled program** is GPL-3.0+ |
 | `linux/prova1/sorgenti/schermo.c` | Ours. To compile, it needs `video_font_8x16.h` from the kernel or U-Boot (GPL), not included |
 | `domattina/partizioni.json` | Data: positions read from our unit |
+| `linux/prova1/ota/terzi/monocypher/` | **Monocypher 4.0.2**, unchanged, from [its repository](https://github.com/LoupVaillant/Monocypher). BSD-2-Clause or CC0-1.0, licence alongside |
 
 **How this was checked:** lines of 28 characters or more were compared with U-Boot
 (Rockchip parts, drivers, tools), FFmpeg, MPP, libdrm, Dropbear and rkdeveloptool.

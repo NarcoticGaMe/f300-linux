@@ -1,0 +1,11 @@
+#!/bin/sh
+# salute: parte da `servizi`. Dopo due minuti buoni di fila rende definitiva la versione in prova. Se non ci arriva,
+# al prossimo avvio la base torna da sola alla precedente. Il conto degli avvii falliti lo azzera la sentinella, anche lei a due minuti.
+export PATH=/bin; R=${RADICE:-}; P=$(cat $R/posto 2>/dev/null) || exit 0; QUANTO=${QUANTO:-125}
+d(){ echo "SALUTE: $*" > $R/dev/kmsg; }
+bene(){ read s g z < $R/run/guardia 2>/dev/null || return 1          # guardia viva e temperatura leggibile
+ case $s in spenta|accesa) ;; *) return 1;; esac; [ "$g" -gt 0 ] 2>/dev/null || return 1
+ [ -s $R/run/ssh.pid ] && kill -0 "$(cat $R/run/ssh.pid)" 2>/dev/null || return 1   # si puo' entrare per rimediare
+ [ -s $R/run/autonomo.d/pid ] && kill -0 "$(cat $R/run/autonomo.d/pid)" 2>/dev/null; }
+n=0; while [ $n -lt $QUANTO ]; do sleep 1; if bene; then n=$((n+1)); else [ $n -gt 0 ] && d "conto da capo"; n=0; fi; done
+i=0; while [ $i -lt 5 ]; do e=$(ota conferma "$P" 2>&1) && { d "$e"; exit 0; }; d "$e"; i=$((i+1)); sleep 5; done
