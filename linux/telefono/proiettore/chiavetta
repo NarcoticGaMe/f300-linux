@@ -1,0 +1,21 @@
+#!/bin/sh
+# chiavetta: monta in sola lettura la prima partizione leggibile di una chiavetta USB in /run/chiavetta. Parte da `servizi` e resta in giro.
+# All'accensione la presa USB fa da scheda di rete (serve per rimediare col cavo). Diventa una presa normale solo quando dalla pagina si
+# apre l'elenco dei film, e torna com'era al riavvio. Se in quel momento c'e' un computer attaccato, non si tocca niente.
+export PATH=/bin:/sbin; R=${RADICE:-}; M=$R/run/chiavetta; OGNI=${OGNI:-1}; D=
+d(){ echo "CHIAVETTA: $*" > $R/dev/kmsg; }
+stato(){ [ "$(cat $M.stato 2>/dev/null)" = "$1" ] && return; echo "$1" > $M.t && mv $M.t $M.stato; d "$1"; }
+presa(){ # da scheda di rete a presa per chiavette
+ for s in $R/sys/class/udc/*/state; do [ "$(cat $s 2>/dev/null)" = configured ] && { stato occupata; return 1; }; done
+ for g in $R/sys/kernel/config/usb_gadget/*/UDC; do [ -s $g ] && echo > $g; done 2>/dev/null
+ for o in $R/sys/devices/platform/*/otg_mode $R/sys/devices/platform/*/*/otg_mode; do [ -e $o ] && echo host > $o; done 2>/dev/null; d "presa USB per chiavette"; }
+prova(){ # $1 = nome del dispositivo
+ b=nosuid,nodev,noexec,ro
+ for t in "vfat $b,utf8" "vfat $b" "exfat $b" "ext4 $b,noload"; do mount -t ${t% *} -o ${t#* } $R/dev/$1 $M 2>/dev/null && { D=$1; d "$1, ${t% *}"; return 0; }; done; return 1; }
+mkdir -p $M; stato assente; HOST=
+while :; do
+ [ -z "$HOST" ] && [ -e $M.chiesta ] && presa && { HOST=1; stato assente; }
+ if [ -n "$D" ]; then [ -e $R/sys/class/block/$D ] || { umount -l $M; D=; stato assente; }
+ else V=; for x in $R/sys/class/block/sd*[0-9] $R/sys/class/block/sd*[a-z]; do [ -e $x ] || continue; V=1; prova ${x##*/} && break; done
+  if [ -n "$D" ]; then stato pronta; elif [ -n "$V" ]; then stato illeggibile; elif [ "$(cat $M.stato)" != occupata ]; then stato assente; fi; fi
+ sleep $OGNI; done

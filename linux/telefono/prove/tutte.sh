@@ -10,6 +10,7 @@ for p in $p1 $p2 $p3 $p4; do wait $p || male=1; done
 node prove/immagini.js "$T/pc" || male=1
 mkdir "$T/fmt"; node prove/formati.js "$T/fmt" || male=1
 if pkg-config --exists libavformat; then python3 -I prove/film.py "$T/film" || male=1; else echo "SALTATA: film dal telefono (mancano le librerie di sviluppo di FFmpeg)"; fi
+python3 -I prove/gira.py "$T/gira" || male=1
 export NODE_PATH=${NODE_PATH:-$(npm root -g 2>/dev/null)}; ip=$(hostname -I 2>/dev/null | awk '{print $1}')
-if [ -n "$ip" ] && node -e 'require("playwright")' 2>/dev/null; then [ -f "$T/pc/scene1.json" ] || mv "$T/pc/scene$s.json" "$T/pc/scene1.json"; rm -rf "$T/pc/run" "$T/pc/dati"; CARTELLA="$T/pc" LETTORE="$T/film/lettore telefono: -tempo" python3 prove/server.py 8097 --rete >/dev/null & SP=$!; sleep 2; node prove/pagina.js "$T/pc" "http://$ip:8097" || male=1; [ ! -x "$T/film/lettore" ] || node prove/film-pagina.js "$T/film" "$T/fmt" "http://$ip:8097" || male=1; else echo "SALTATA: pagina nel browser (manca playwright)"; fi
+if [ -n "$ip" ] && node -e 'require("playwright")' 2>/dev/null; then [ -f "$T/pc/scene1.json" ] || mv "$T/pc/scene$s.json" "$T/pc/scene1.json"; rm -rf "$T/pc/run" "$T/pc/dati"; CARTELLA="$T/pc" LETTORE="$T/film/lettore -tempo" python3 prove/server.py 8097 --rete >/dev/null & SP=$!; sleep 2; node prove/pagina.js "$T/pc" "http://$ip:8097" || male=1; [ ! -x "$T/film/lettore" ] || node prove/film-pagina.js "$T/film" "$T/fmt" "http://$ip:8097" "$T/pc" || male=1; else echo "SALTATA: pagina nel browser (manca playwright)"; fi
 [ $male = 0 ] && echo "TUTTO OK" || echo "QUALCOSA NON VA"; exit $male

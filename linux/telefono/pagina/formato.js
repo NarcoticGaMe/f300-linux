@@ -84,7 +84,6 @@ const Formato = (() => {
     else if (Math.max(v.w, v.h) > 1920 || Math.min(v.w, v.h) > 1088) o.no = `è ${v.w}×${v.h}: il chip arriva a 1920×1080`;
     if (o.no) return o;
     if (v.ips > 31) o.avvisi.push(`Ha ${Math.round(v.ips)} immagini al secondo: potrebbe andare a scatti.`);
-    if (v.gira) o.avvisi.push('È un video girato: per ora sul muro esce ' + (v.gira === 180 ? 'capovolto.' : 'sdraiato.'));
     if (!o.audio.length) o.avvisi.push('È senza audio.'); else if (!o.audio.some(a => SI.test(a))) o.avvisi.push('L\'audio è in un formato che potrebbe restare muto.');
     return o;
   }

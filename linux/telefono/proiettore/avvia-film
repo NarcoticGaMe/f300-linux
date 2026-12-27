@@ -1,0 +1,5 @@
+#!/bin/sh
+# avvia-film telefono:|FILE: lo lancia ponte quando dalla pagina si sceglie un film. Non accende la lampada: se e' spenta esce con 10 e la pagina
+# chiede di usare il tasto. Il lettore deve uscire con 11 se il chip non legge il film, e con 0 quando finisce.
+export PATH=/bin; G=${GUARDIA:-/run/guardia}; read s z < $G 2>/dev/null; [ "$s" = accesa ] || exit 10
+exec ${LETTORE:-/opt/lettore} "$1"

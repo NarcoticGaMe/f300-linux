@@ -9,7 +9,7 @@ button:disabled,.foto.no{opacity:.4;pointer-events:none}.si{background:#e8b339;b
 .foto{position:relative;overflow:hidden}.foto input{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:2rem;cursor:pointer}.foto:focus-within,button:focus-visible{outline:3px solid #8ab4f8}
 .riga{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:.5rem;margin:.6rem 0}section>*{margin:.6rem 0}[hidden]{display:none!important}.nota{color:#bbb;font-size:.95rem}.esito{padding:.7rem;border-left:4px solid #e8b339;background:#1c1c1c;white-space:pre-line}.esito:empty{display:none}
 svg,canvas{display:block;width:100%;height:auto;background:#000;border-radius:.4rem;touch-action:none}label.val{display:grid;grid-template-columns:7.5rem 1fr 3.2rem;align-items:center;gap:.5rem}input[type=range]{width:100%;height:2.4rem}
-iframe{width:100%;height:32rem;border:1px solid #555;border-radius:.6rem}input[type=text]{width:100%;padding:.7rem;font:inherit;background:#1c1c1c;color:#eee;border:1px solid #555;border-radius:.6rem}ol{padding-left:1.3rem}#stato{position:fixed;left:0;right:0;bottom:0;padding:.7rem 1rem;background:#2b2b2b;text-align:center}#stato:empty{display:none}#stato.male{background:#7a1f1f}
+.uno{margin:.4rem 0;text-align:left;overflow-wrap:anywhere}iframe{width:100%;height:32rem;border:1px solid #555;border-radius:.6rem}input[type=text]{width:100%;padding:.7rem;font:inherit;background:#1c1c1c;color:#eee;border:1px solid #555;border-radius:.6rem}ol{padding-left:1.3rem}#stato{position:fixed;left:0;right:0;bottom:0;padding:.7rem 1rem;background:#2b2b2b;text-align:center}#stato:empty{display:none}#stato.male{background:#7a1f1f}
 </style></head><body>
 <h1>Regolazioni del proiettore</h1>
 <nav id="menu"></nav>
@@ -52,9 +52,10 @@ iframe{width:100%;height:32rem;border:1px solid #555;border-radius:.6rem}input[t
 <section id="posizioni" hidden><h2>Posizioni salvate</h2><p>Ognuna ricorda trapezio, colore e suono.</p><div id="p-elenco"></div>
 <input id="p-nome" type="text" maxlength="20" placeholder="Nome, per esempio Salotto" aria-label="Nome della posizione"><button id="p-salva" class="si">Salva la situazione di adesso</button></section>
 
-<section id="film" hidden><h2>Guarda un film del telefono</h2>
-<p>Il film resta nel telefono e il proiettore se lo prende mentre va. Tieni aperta questa pagina fino alla fine.</p>
-<label class="foto si"><span>Scegli il film</span><input id="g-file" type="file" accept="video/*,.mkv"></label>
+<section id="film" hidden><h2>Guarda un film</h2>
+<p id="g-come">Dal telefono: il film resta qui e il proiettore se lo prende mentre va, quindi tieni aperta la pagina fino alla fine. Dalla chiavetta: puoi anche chiuderla.</p>
+<label class="foto si"><span>Dal telefono</span><input id="g-file" type="file" accept="video/*,.mkv"></label>
+<button id="g-usb">Dalla chiavetta</button><div id="g-lista"></div>
 <div class="esito" id="g-esame"></div>
 <div class="riga"><button id="g-via" class="si" hidden>Manda sul muro</button><button id="g-ferma" hidden>Ferma il film</button></div>
 <div class="esito" id="g-esito" aria-live="polite"></div>
@@ -78,7 +79,7 @@ async function manda(cosa, valore) {
 async function leggi() { const t = await manda('stato', ''); try { return t && JSON.parse(t); } catch (e) { return null; } }
 const NOMI = { trapezio: 'Trapezio', colore: 'Colore', suono: 'Suono', fuoco: 'Fuoco', posizioni: 'Posizioni', film: 'Film', prova: 'Prova' };
 let fissa = false; const schermata = async n => { const r = await manda('schermata', n); if (r) fissa = n !== 'via'; return r; };
-function apri(k) { for (const s of Object.keys(NOMI)) $('#' + s).hidden = s !== k; document.querySelectorAll('#menu button').forEach(b => b.setAttribute('aria-current', b.dataset.k === k)); if (fissa) schermata('via'); if (k === 'posizioni') elenco(); if (k === 'colore') coloreOra(); }
+function apri(k) { for (const s of Object.keys(NOMI)) $('#' + s).hidden = s !== k; document.querySelectorAll('#menu button').forEach(b => b.setAttribute('aria-current', b.dataset.k === k)); if (fissa) schermata('via'); if (k === 'posizioni') elenco(); if (k === 'colore') coloreOra(); if (k === 'film') ritrova(); }
 for (const k in NOMI) { const b = document.createElement('button'); b.textContent = NOMI[k]; b.dataset.k = k; b.onclick = () => apri(k); $('#menu').append(b); }
 
 /* foto -> pixel. Il disegno su canvas applica gia' il verso della foto */
@@ -158,23 +159,35 @@ async function elenco() { const s = await leggi(), e = $('#p-elenco'); if (!s) r
 $('#p-salva').onclick = async () => { const n = $('#p-nome').value.trim(); if (await manda('posizione', 'salva ' + n)) { $('#p-nome').value = ''; di('Salvata: ' + n); elenco(); } };
 
 /* ---------- film dal telefono ---------- */
-let scelto = null, invio = null; const mega = b => (b / 1e6).toFixed(b < 1e7 ? 1 : 0).replace('.', ',') + ' MB';
+let scelto = null, invio = null, sonda = false; const mega = b => (b / 1e6).toFixed(b < 1e7 ? 1 : 0).replace('.', ',') + ' MB';
 const durata = s => { const m = Math.round(s / 60); return s < 90 ? Math.round(s) + ' secondi' : m < 90 ? m + ' minuti' : `${Math.floor(m / 60)} h ${m % 60} min`; };
-alFile('#g-file', async f => { scelto = null; $('#g-via').hidden = true; $('#g-esito').textContent = ''; $('#g-esame').textContent = 'Guardo il file…'; const o = await Formato.esamina(f);
+alFile('#g-file', async f => { scelto = null; $('#g-lista').textContent = ''; $('#g-via').hidden = true; $('#g-esito').textContent = ''; $('#g-esame').textContent = 'Guardo il file…'; const o = await Formato.esamina(f);
   if (o.no) { $('#g-esame').textContent = `Questo non va: ${o.no}.`; return; }
   scelto = f; $('#g-esame').textContent = [`${o.video.codec} ${o.video.w}×${o.video.h}, ${o.secondi ? durata(o.secondi) + ', ' : ''}${mega(f.size)}`, ...o.avvisi].join('\n'); $('#g-via').hidden = false; }, () => !invio);
-const FINE = { '-1': 'Film fermato.', '-2': 'Il telefono è rimasto staccato troppo a lungo: film chiuso.', 0: 'Film finito.', 10: 'La lampada è spenta. Accendila con il tasto del proiettore, poi tocca di nuovo Manda.', 126: 'Il proiettore non riesce ad aprire il film.', 127: 'Sul proiettore manca il lettore.' };
-$('#g-via').onclick = () => {
-  if (!scelto || invio) return; Video.sveglio(true); $('#g-via').hidden = true; $('#g-ferma').hidden = false; $('#g-file').closest('.foto').classList.add('no'); let vel = [], ultimo = 0; const numeri = $('#g-numeri');
-  const di = t => { if (t !== ultimo) $('#g-esito').textContent = ultimo = t; };
-  invio = Video.manda(scelto, (s, d) => {
+const FINE = { '-1': 'Film fermato.', '-2': 'Il telefono è rimasto staccato troppo a lungo: film chiuso.', 0: 'Film finito.', 10: 'La lampada è spenta. Accendila con il tasto del proiettore, poi scegli di nuovo.', 11: 'Il chip non legge questo film. Servono H.264 o HEVC a 8 bit, al massimo 1920×1080.', 12: 'Il film non c\'è più. Riapri l\'elenco.', 126: 'Il proiettore non riesce ad aprire il film.', 127: 'Sul proiettore manca il lettore.' };
+function parti(film, zitto) {
+  if (invio && sonda && !zitto) invio.lascia(); else if (invio) return; sonda = !!zitto; const mio = film instanceof File; if (mio) Video.sveglio(true); $('#g-lista').textContent = ''; $('#g-usb').disabled = true; $('#g-via').hidden = true; $('#g-ferma').hidden = !!zitto; $('#g-file').closest('.foto').classList.add('no'); let vel = [], ultimo = 0; const numeri = $('#g-numeri');
+  const di = t => { if (!zitto && t !== ultimo) $('#g-esito').textContent = ultimo = t; };
+  invio = Video.manda(film, (s, d) => {
     if (s === 'collego') di('Mi collego…'); else if (s === 'staccato') di('Ho perso il proiettore: riprovo da solo.');
-    else if (s === 'va' || s === 'attesa') { const o = performance.now(); vel.push([o, d.mandati]); vel = vel.filter(x => o - x[0] < 5000); const v = vel.length > 1 ? (d.mandati - vel[0][1]) / (o - vel[0][0]) * 1000 : 0; di(s === 'va' ? 'Il film va.' : 'Il Wi-Fi non sta dietro al film: aspetto.'); numeri.textContent = `Scorta ${mega(d.scorta)}, ${mega(v)} al secondo`; if ($('#g-tasti').hidden) { $('#g-tasti').src = '/'; $('#g-tasti').hidden = false; } }
-    else { invio = null; numeri.textContent = ''; Video.sveglio(false); $('#g-ferma').hidden = true; $('#g-via').hidden = false; $('#g-file').closest('.foto').classList.remove('no'); $('#g-tasti').hidden = true; $('#g-tasti').removeAttribute('src'); di(s === 'occupato' ? 'Un altro telefono sta già mandando un film.' : s === 'errore' ? `Mi sono fermato: ${d.motivo}.` : FINE[d.codice] || `Il lettore si è fermato (codice ${d.codice}).`); }
-  });
+    else if (d.lontano) { zitto = sonda = false; $('#g-ferma').hidden = false; di('Il film va, dalla chiavetta.'); tasti(); }
+    else if (s === 'va' || s === 'attesa') { const o = performance.now(); vel.push([o, d.mandati]); vel = vel.filter(x => o - x[0] < 5000); const v = vel.length > 1 ? (d.mandati - vel[0][1]) / (o - vel[0][0]) * 1000 : 0; di(s === 'va' ? 'Il film va.' : 'Il Wi-Fi non sta dietro al film: aspetto.'); numeri.textContent = `Scorta ${mega(d.scorta)}, ${mega(v)} al secondo`; tasti(); }
+    else { invio = null; numeri.textContent = ''; Video.sveglio(false); $('#g-ferma').hidden = true; $('#g-via').hidden = !scelto; $('#g-usb').disabled = false; $('#g-file').closest('.foto').classList.remove('no'); $('#g-tasti').hidden = true; $('#g-tasti').removeAttribute('src'); di(s === 'occupato' ? 'Un altro telefono sta già mandando un film.' : s === 'errore' ? `Mi sono fermato: ${d.motivo}.` : FINE[d.codice] || `Il lettore si è fermato (codice ${d.codice}).`); }
+  }, { prove: zitto ? 1 : 4 });
+}
+$('#g-via').onclick = () => scelto && parti(scelto);
+function tasti() { if ($('#g-tasti').hidden) { $('#g-tasti').src = '/'; $('#g-tasti').hidden = false; } }
+const ritrova = () => { if (!invio) parti({ guarda: true }, true); }; /* un film della chiavetta va avanti anche a pagina chiusa */
+const USB = { assente: 'Non vedo chiavette. Infilala e tocca di nuovo: la prima volta può volerci qualche secondo.', illeggibile: 'La chiavetta c\'è ma non si legge: va formattata in FAT32, exFAT o ext4.', occupata: 'La presa USB è collegata a un computer. Staccalo e riprova.' };
+$('#g-usb').onclick = async () => {
+  const b = $('#g-usb'), l = $('#g-lista'); scelto = null; $('#g-via').hidden = true; $('#g-esame').textContent = ''; b.disabled = true; $('#g-esito').textContent = 'Guardo la chiavetta…'; l.textContent = '';
+  try { let r = await Video.elenco(); for (let k = 0; k < 4 && r.stato === 'assente'; k++) { await attesa(1500); r = await Video.elenco(); }
+    $('#g-esito').textContent = r.stato !== 'pronta' ? USB[r.stato] || USB.assente : r.film.length ? '' : 'Sulla chiavetta non ci sono film.';
+    for (const f of r.film) { const q = document.createElement('button'), n = f.nome.split('/').pop(); q.textContent = `${n} (${mega(f.byte)})`; q.title = f.nome; q.className = 'uno'; q.onclick = () => parti({ disco: f.nome }); l.append(q); }
+  } catch (e) { $('#g-esito').textContent = 'Mi sono fermato: ' + e.message + '.'; } finally { b.disabled = false; }
 };
 $('#g-ferma').onclick = () => invio && invio.ferma();
-addEventListener('beforeunload', e => { if (invio) e.preventDefault(); });
+addEventListener('beforeunload', e => { if (invio && scelto) e.preventDefault(); });
 
 /* ---------- prova del telefono ---------- */
 const nota = t => { $('#v-esito').textContent += t + '\n'; };

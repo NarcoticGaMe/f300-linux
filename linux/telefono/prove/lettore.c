@@ -1,5 +1,5 @@
 /* lettore di prova: legge un film come farebbe quello vero e stampa un'impronta di tutto quello che ha decodificato.
- *   lettore FILE|telefono: [-tempo] [-salti] [-quanti N]     -tempo = a velocita' vera, -salti = avanti e indietro, con quello che arriva dopo ogni salto
+ *   lettore [-tempo] [-salti] [-quanti N] FILE|telefono:     -tempo = a velocita' vera, -salti = avanti e indietro, con quello che arriva dopo ogni salto
  * Con "telefono:" il film arriva da ponte; il socket e' nella variabile FILM. Lo stesso film, dal disco o dal telefono, deve dare la stessa impronta. */
 #include <libavcodec/avcodec.h>
 #include <libavutil/adler32.h>
@@ -14,18 +14,18 @@ int main(int c, char **v)
 	int tempo = 0, salti = 0, e, n = 0, na = 0;
 	long quanti = 1L << 40;
 	double massima = 0;
-	for (int i = 2; i < c; i++) {
+	for (int i = 1; i < c - 1; i++) {
 		tempo |= !strcmp(v[i], "-tempo");
 		salti |= !strcmp(v[i], "-salti");
-		if (!strcmp(v[i], "-quanti") && i + 1 < c)
+		if (!strcmp(v[i], "-quanti") && i + 1 < c - 1)
 			quanti = atol(v[++i]);
 	}
 	signal(SIGTERM, ferma);
 	if (c < 2)
 		return 2;
-	if (!strcmp(v[1], "telefono:") && tel_ingresso(&f, getenv("FILM"), &basta))
+	if (!strcmp(v[c - 1], "telefono:") && tel_ingresso(&f, getenv("FILM"), &basta))
 		return puts("telefono non raggiungibile"), 5;
-	if ((e = avformat_open_input(&f, v[1], 0, 0)) < 0 || avformat_find_stream_info(f, 0) < 0)
+	if ((e = avformat_open_input(&f, v[c - 1], 0, 0)) < 0 || avformat_find_stream_info(f, 0) < 0)
 		return printf("non leggibile %s\n", av_err2str(e)), basta ? 143 : 6;
 	const AVCodec *d;
 	int s = av_find_best_stream(f, AVMEDIA_TYPE_VIDEO, -1, -1, &d, 0);

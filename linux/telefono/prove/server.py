@@ -46,7 +46,7 @@ class V(http.server.ThreadingHTTPServer):
         else: super().shutdown_request(r)
 if __name__ == '__main__':
     signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))
-    ponte = LETTORE and subprocess.Popen([T + '/ponte', '-web', T + '/video.sock', '-film', T + '/film.sock', '--', *LETTORE.split()], env={**os.environ, 'FILM': T + '/film.sock'})
+    ponte = LETTORE and subprocess.Popen([T + '/ponte', '-web', T + '/video.sock', '-film', T + '/film.sock', '-chiavetta', T + '/usb', '--', *LETTORE.split()], env={**os.environ, 'FILM': T + '/film.sock'})
     v = V(('0.0.0.0' if rete else '127.0.0.1', porta), S)
     print(f'Apri http://{"INDIRIZZO-DI-QUESTO-PC" if rete else "127.0.0.1"}:{porta}/#prova   griglia: http://127.0.0.1:{porta}/griglia', flush=True)
     try: v.serve_forever()

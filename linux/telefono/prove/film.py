@@ -50,12 +50,12 @@ if not GRUPPO:
   sh('gcc', '-O1', '-g', '-Wall', '-Wextra', '-Werror', '-fsanitize=address,undefined', '-fno-sanitize-recover=undefined', '-DPERSO=6', '-DMUTO=3', '-o', T + '/ponte', Q + '/../proiettore/ponte.c')
   sh('gcc', '-O2', '-Wall', '-o', T + '/lettore', Q + '/lettore.c', *sh('pkg-config', '--cflags', '--libs', 'libavformat', 'libavcodec', 'libavutil').split())
   sh('gcc', '-O2', '-w', '-shared', '-fPIC', '-Dstatic=', '-o', T + '/consegna.so', '-xc', Q + '/../proiettore/consegna.h')
-  g = [subprocess.Popen([sys.executable, '-I', os.path.abspath(__file__), T, str(i)]) for i in range(1, 7)]; m = sum(x.wait() != 0 for x in g); print('TUTTO OK' if not m else f'{m} gruppi MALE'); sys.exit(m > 0)
+  g = [subprocess.Popen([sys.executable, '-I', os.path.abspath(__file__), T, str(i)]) for i in range(1, 8)]; m = sum(x.wait() != 0 for x in g); print('TUTTO OK' if not m else f'{m} gruppi MALE'); sys.exit(m > 0)
 import ctypes; libc = ctypes.CDLL(T + '/consegna.so')
 class Ponte:
     def __init__(s, *lettore):
         s.uscita = f'{R}/uscita-{random.random()}'; s.err = open(R + '/ponte.err', 'w+')
-        s.p = subprocess.Popen([T + '/ponte', '-web', R + '/video.sock', '-film', R + '/film.sock', '--', 'sh', '-c', f'exec "$@" > {s.uscita} 2> {s.uscita}.err', 'x', *(lettore or (T + '/lettore', 'telefono:'))], env={**os.environ, 'FILM': R + '/film.sock'}, stderr=s.err)
+        s.p = subprocess.Popen([T + '/ponte', '-web', R + '/video.sock', '-film', R + '/film.sock', '-chiavetta', R + '/usb', '--', 'sh', '-c', f'exec "$@" > {s.uscita} 2> {s.uscita}.err', 'x', *(lettore or (T + '/lettore',))], env={**os.environ, 'FILM': R + '/film.sock'}, stderr=s.err)
         s.ascolta = S.create_server(('127.0.0.1', 0)); s.porta = s.ascolta.getsockname()[1]
         for _ in range(100):
             if os.path.exists(R + '/film.sock'): break
@@ -123,36 +123,36 @@ class Telefono(threading.Thread):
                 else: s.fine = ' '.join([k] + a)
         except (OSError, EOFError, ValueError) as e: s.fine = s.fine or f'caduto {type(e).__name__}'
     def aspetta(s, n=90): s.join(n); return s.fine
-def impronta(f, *a): return sh(T + '/lettore', f, *a).strip()
+def impronta(f, *a): return sh(T + '/lettore', *a, f).strip()
 
 # ---------- 1. il film che arriva e' identico ----------
 if GRUPPO in (1, 6):
     for n, f in list(FILM.items())[GRUPPO == 6::2]:
         for a in ((), ('-salti',)):
-            p = Ponte(T + '/lettore', 'telefono:', *a); t = Telefono(p, f, frammenti=n == 'testa.mp4'); e = t.aspetta(); m = p.memoria() if p.p.poll() is None else 0; atteso = impronta(f, *a); q, err = p.chiudi()
+            p = Ponte(T + '/lettore', *a); t = Telefono(p, f, frammenti=n == 'testa.mp4'); e = t.aspetta(); m = p.memoria() if p.p.poll() is None else 0; atteso = impronta(f, *a); q, err = p.chiudi()
             salti = re.findall(r'dopo (\d+) ms', open(p.uscita + '.err').read())
             dice(f'{n} {"con salti" if a else "intero"}', e == 'fine 0' and p.letto() == atteso and q, f'{p.letto()}, mandati {t.mandati / 1e6:.0f} di {t.n / 1e6:.0f} MB' + (f', salto peggiore {max(map(int, salti))} ms' if salti else '') + ('' if e == 'fine 0' and q else f' {e} atteso {atteso} {err}'))
 
 # ---------- 2. Wi-Fi lento: 4 MB/s, il film ne chiede 2 ----------
 if GRUPPO == 2:
-    p = Ponte(T + '/lettore', 'telefono:', '-tempo', '-quanti', '500'); t = Telefono(p, f, banda=4e6); time.sleep(12); mem = p.memoria(); e = t.aspetta(); r = open(p.uscita + '.err').read(); q, _ = p.chiudi()
+    p = Ponte(T + '/lettore', '-tempo', '-quanti', '500'); t = Telefono(p, f, banda=4e6); time.sleep(12); mem = p.memoria(); e = t.aspetta(); r = open(p.uscita + '.err').read(); q, _ = p.chiudi()
     lunga = int(re.search(r'lunga (\d+)', r)[1]); dice('Wi-Fi a 4 MB/s, film da 2 MB/s', e == 'fine 0' and q and lunga < 1500 and max(s[2] for s in t.stati) > 5e6, f'attesa piu\' lunga {lunga} ms, scorta fino a {max(s[2] for s in t.stati) / 1e6:.0f} MB')
-    p = Ponte(T + '/lettore', 'telefono:', '-tempo', '-quanti', '250'); t = Telefono(p, f, banda=1e6); e = t.aspetta(); q, _ = p.chiudi(); dice('Wi-Fi piu\' lento del film: lo dice e arriva in fondo', e == 'fine 0' and q and any(s[1] == 'attesa' for s in t.stati))
-    p = Ponte(R + '/../lettore', 'telefono:', '-salti'); t = Telefono(p, f, banda=4e6); e = t.aspetta(); q, _ = p.chiudi(); v = re.findall(r'dopo (\d+) ms', open(p.uscita + '.err').read()); dice('salti con il Wi-Fi a 4 MB/s', e == 'fine 0' and q and p.letto() == impronta(f, '-salti'), 'prima immagine dopo ' + ', '.join(v) + ' ms')
+    p = Ponte(T + '/lettore', '-tempo', '-quanti', '250'); t = Telefono(p, f, banda=1e6); e = t.aspetta(); q, _ = p.chiudi(); dice('Wi-Fi piu\' lento del film: lo dice e arriva in fondo', e == 'fine 0' and q and any(s[1] == 'attesa' for s in t.stati))
+    p = Ponte(R + '/../lettore', '-salti'); t = Telefono(p, f, banda=4e6); e = t.aspetta(); q, _ = p.chiudi(); v = re.findall(r'dopo (\d+) ms', open(p.uscita + '.err').read()); dice('salti con il Wi-Fi a 4 MB/s', e == 'fine 0' and q and p.letto() == impronta(f, '-salti'), 'prima immagine dopo ' + ', '.join(v) + ' ms')
 
 # ---------- 3. il telefono sparisce e torna ----------
 if GRUPPO == 3:
     p = Ponte(); t = Telefono(p, f, via=20e6); t.aspetta(); time.sleep(2); u = Telefono(p, f, gettone=t.g); e = u.aspetta(); q, _ = p.chiudi(); dice('connessione caduta e ripresa', t.fine == 'sparito' and e == 'fine 0' and p.letto() == impronta(f) and q, p.letto())
-    p = Ponte(T + '/lettore', 'telefono:', '-tempo'); t = Telefono(p, f); time.sleep(1.5); t.fermo.set(); t.aspetta(); time.sleep(4); u = Telefono(p, f); u2 = Telefono(p, f, gettone=t.g) if u.aspetta(3) == 'occupato' else None; q = p.p.poll() is None; time.sleep(1); p.chiudi()
+    p = Ponte(T + '/lettore', '-tempo'); t = Telefono(p, f); time.sleep(1.5); t.fermo.set(); t.aspetta(); time.sleep(4); u = Telefono(p, f); u2 = Telefono(p, f, gettone=t.g) if u.aspetta(3) == 'occupato' else None; q = p.p.poll() is None; time.sleep(1); p.chiudi()
     dice('telefono addormentato (nessuna chiusura): dopo il silenzio il posto e\' libero', t.fine == 'muto' and u.fine != 'occupato' and q, u.fine or '')
-    p = Ponte(T + '/lettore', 'telefono:', '-tempo'); t = Telefono(p, f, via=5e6); t.aspetta(); a = time.time()
+    p = Ponte(T + '/lettore', '-tempo'); t = Telefono(p, f, via=5e6); t.aspetta(); a = time.time()
     while p.letto() == '' and time.time() - a < 60 and subprocess.run(['pgrep', '-P', str(p.p.pid)], capture_output=True).stdout: time.sleep(.2)
     s = time.time() - a; q, _ = p.chiudi(); dice('telefono sparito per sempre: il film si chiude', q and 4 < s < 14, f'dopo {s:.0f} s (nella prova il limite e\' 6)')
 
 # ---------- 4. fermare, due telefoni, lettore che muore ----------
 if GRUPPO == 4:
     def figli(p): return subprocess.run(['pgrep', '-P', str(p.p.pid)], capture_output=True).stdout
-    p = Ponte(T + '/lettore', 'telefono:', '-tempo'); t = Telefono(p, f); time.sleep(1); u = Telefono(p, f); u.aspetta(5); t.c.sendall(quadro(1, b'ferma')); e = t.aspetta(5); time.sleep(1); q = figli(p) == b''; m = p.memoria()
+    p = Ponte(T + '/lettore', '-tempo'); t = Telefono(p, f); time.sleep(1); u = Telefono(p, f); u.aspetta(5); t.c.sendall(quadro(1, b'ferma')); e = t.aspetta(5); time.sleep(1); q = figli(p) == b''; m = p.memoria()
     dice('due telefoni e pulsante Ferma', u.fine == 'occupato' and e == 'fine -1' and q, f'{u.fine}, {e}, memoria dopo {m:.0f} MB (con i controlli della prova)')
     u = Telefono(p, FILM['testa.mp4']); time.sleep(1); u.c.sendall(quadro(1, b'ferma')); dice('subito un altro film', u.aspetta(5) == 'fine -1'); q, err = p.chiudi(); dice('chiusura pulita', q, '' if q else err)
     for cod, cmd in ((10, 'exit 10'), (127, 'exec /non/esiste'), (139, 'kill -SEGV $$')): p = Ponte('sh', '-c', cmd); t = Telefono(p, f); e = t.aspetta(5); q, _ = p.chiudi(); dice(f'il lettore esce con {cod}', e == f'fine {cod}' and q, e)
@@ -160,7 +160,7 @@ if GRUPPO == 4:
 
 # ---------- 5. ospiti maleducati ----------
 if GRUPPO == 5:
-    p = Ponte(T + '/lettore', 'telefono:', '-tempo'); buono = 'GET /video HTTP/1.1\r\nHost: {h}\r\nOrigin: http://{h}\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n'
+    p = Ponte(T + '/lettore', '-tempo'); buono = 'GET /video HTTP/1.1\r\nHost: {h}\r\nOrigin: http://{h}\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n'
     c = p.attacca(spezza=40); r = risposta(c); dice('stretta di mano dell\'esempio della RFC 6455, spezzata', '101' in r and 's3pPLMBiTxaQ9kYGzzhZRbK+xOo=' in r); c.close()
     no = {'altro sito': buono.replace('http://{h}', 'http://cattivo.example'), 'nome al posto dell\'indirizzo': buono.replace('{h}', 'cattivo.example'), 'senza Origin': buono.replace('Origin: http://{h}\r\n', ''), 'Origin doppio': buono.replace('Origin', 'Origin: http://{h}\r\nOrigin', 1), 'Host doppio': buono.replace('Host', 'Host: a\r\nHost', 1),
           'altro percorso': buono.replace('/video', '/altro'), 'POST': buono.replace('GET', 'POST'), 'senza Upgrade': buono.replace('Upgrade: websocket\r\n', ''), 'chiave corta': buono.replace('dGhlIHNhbXBsZSBub25jZQ==', 'abc'), 'intestazione enorme': buono.replace('\r\n\r\n', '\r\nX: ' + 'a' * 3900 + '\r\n\r\n').replace('X: ', 'X: ' + 'b' * 100), 'zero in mezzo': buono.replace('Upgrade: ', '\0Upgrade: ')}
@@ -195,4 +195,37 @@ if GRUPPO == 5:
         t = Telefono(p, FILM['testa.mp4']); time.sleep(.6)
         if t.fine is None: break
     v = t.fine is None and t.mandati > 0; t.c.sendall(quadro(1, b'ferma')); t.aspetta(5); q, err = p.chiudi(); dice('300 messaggi a caso, 30 connessioni appese, poi un film normale', v and q, '' if v and q else f'{t.fine} {err}')
+
+# ---------- 7. chiavetta ----------
+if GRUPPO == 7:
+    U = R + '/usb'; import shutil; shutil.rmtree(U, ignore_errors=True); [os.path.exists(U + x) and os.unlink(U + x) for x in ('.stato', '.chiesta')]; os.makedirs(U + '/Serie/Stagione 1/a/b/c/d')
+    def metti(n, da=FILM['testa.mp4']): os.path.exists(U + '/' + n) or os.link(da, U + '/' + n)
+    for n in ('Perché no? "già".mp4', 'Serie/Stagione 1/01.MKV', 'Serie/Stagione 1/a/b/03.mp4', 'Serie/Stagione 1/a/b/c/d/troppo sotto.mp4', '.nascosto.mp4', 'note.txt', 'a\ncapo.mp4', 'fine 0.mov'): metti(n)
+    open(U.encode() + b'/latin\xe9.mp4', 'w').close(); os.symlink('/etc/passwd', U + '/fuori.mp4'); os.symlink('/etc', U + '/etc'); os.path.exists(R + '/usb-altra') or os.mkdir(R + '/usb-altra'); open(R + '/usb-altra/x.mp4', 'w').close()
+    lungo = U + '/' + 'x' * 240; os.mkdir(lungo); open(lungo + '/' + 'y' * 200 + '.mp4', 'w').close()
+    def chiede(p, m, n=6): # una domanda, tutte le risposte fino alla chiusura
+        c = p.attacca(); risposta(c); c.settimeout(n); c.sendall(quadro(1, m.encode() if isinstance(m, str) else m)); o = []
+        try:
+            while True:
+                a, l = esatti(c, 2); l = struct.unpack('>H', esatti(c, 2))[0] if l == 126 else l; d = esatti(c, l)
+                if a & 15 == 1: o.append(d.decode())
+                if a & 15 == 8: break
+        except (OSError, EOFError): pass
+        return o, c
+    p = Ponte(T + '/lettore', '-tempo'); r, _ = chiede(p, 'elenco'); dice('senza chiavetta', r == ['elenco assente'] and os.path.exists(U + '.chiesta'), str(r))
+    open(U + '.stato', 'w').write('pronta\n'); r, _ = chiede(p, 'elenco'); nomi = [x.split(' ', 2)[2] for x in r[:-1]]
+    dice('elenco dei film', nomi == ['Perché no? "già".mp4', 'fine 0.mov', 'Serie/Stagione 1/01.MKV', 'Serie/Stagione 1/a/b/03.mp4'] and r[-1] == 'elenco pronta', str(nomi))
+    r = {x: chiede(p, 'disco ' + x)[0] for x in ('', '../usb-altra/x.mp4', '/etc/passwd', 'fuori.mp4', 'etc/passwd', 'Serie/../../usb-altra/x.mp4', 'note.txt', 'Serie', 'manca.mp4', '..', './../usb.stato', 'a\ncapo.mp4', 'z' * 401 + '.mp4')}; dice('percorsi fuori dalla chiavetta', all(v in (['fine 12'], []) for v in r.values()) and p.letto() == '' if os.path.exists(p.uscita) else all(v in (['fine 12'], []) for v in r.values()), str(set(map(tuple, r.values()))))
+    def apre(m): c = p.attacca(); risposta(c); c.sendall(quadro(1, m.encode())); return c
+    c = apre('disco Perché no? "già".mp4'); x = arriva(c); c.close(); time.sleep(1.2); g = apre('guarda'); y = arriva(g); z, _ = chiede(p, 'guarda'); g.sendall(quadro(1, b'ferma'))
+    w = b''
+    while not w.startswith(b'fine'): w = arriva(g)[1]
+    dice('film scelto, pagina chiusa e riaperta, fermato', x[1] == b'stato va 0' == y[1] and z == ['occupato'] and w == b'fine -1', f'{x[1]} {y[1]} {z} {w}'); time.sleep(.3)
+    c = apre('disco fine 0.mov'); arriva(c); t = Telefono(p, FILM['testa.mp4']); a = t.aspetta(3); time.sleep(1); t = Telefono(p, FILM['testa.mp4']); time.sleep(1); b = t.fine; r, _ = chiede(p, 'disco fine 0.mov'); t.c.sendall(quadro(1, b'ferma')); t.aspetta(5); dice('dal film della chiavetta a quello del telefono', a == 'aspetta' and b is None and r == ['occupato'], f'{a} {b} {r}')
+    time.sleep(.5); q, err = p.chiudi(); dice('chiusura pulita', q, '' if q else err)
+    p = Ponte(); a = apre('disco Serie/Stagione 1/01.MKV'); w = b''
+    while not w.startswith(b'fine'): w = arriva(a)[1]
+    q, err = p.chiudi(); dice('film della chiavetta intero', w == b'fine 0' and p.letto() == impronta(FILM['testa.mp4']) and q, p.letto())
+    for i in range(400): metti(f'tanti {i:03}.mp4')
+    p = Ponte(); r, _ = chiede(p, 'elenco'); t = [apre('elenco') for _ in range(6)]; [x.close() for x in t]; time.sleep(1); v, _ = chiede(p, 'elenco'); q, err = p.chiudi(); dice('400 film e pagine che si chiudono a meta\'', len(r) == 301 and len(v) == 301 and q, f'elencati {len(r) - 1}')
 sys.exit(male > 0)

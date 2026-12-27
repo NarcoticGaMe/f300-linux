@@ -1,18 +1,22 @@
 /* ponte: il telefono fa da disco. Il film resta nel telefono; il lettore chiede un punto del file e ponte se lo fa mandare dalla pagina.
  *
- *   ponte [-web /run/video.sock] [-film /run/film.sock] -- PROGRAMMA [ARGOMENTI]
+ *   ponte [-web /run/video.sock] [-film /run/film.sock] [-chiavetta /run/chiavetta] -- PROGRAMMA [ARGOMENTI]
  *
  * Non apre porte di rete. Il servizio web gli passa le connessioni a /video attraverso il socket "web" (vedi consegna.h), il lettore legge
- * dal socket "film" (vedi telefono_io.h). PROGRAMMA e' fisso: parte quando un telefono offre un film e viene fermato quando la pagina dice basta.
+ * dal socket "film" (vedi telefono_io.h). PROGRAMMA e' fisso: parte quando la pagina offre o sceglie un film e viene fermato quando dice basta.
+ * In fondo agli argomenti ponte aggiunge il film: "telefono:" oppure il percorso di un file della chiavetta (la monta lo script "chiavetta").
  * In memoria tiene al massimo 32 MB, vicino al punto che si sta guardando. Sul disco non scrive niente. Non comanda la lampada.
  *
- * Con la pagina parla WebSocket. Dal telefono: "apri BYTE GETTONE", "ferma", e i pezzi (8 byte di posizione, poi i dati).
- * Verso il telefono: "pezzo DA QUANTI", "stato va|attesa SCORTA", "occupato", "aspetta", "fine CODICE". */
+ * Con la pagina parla WebSocket. Dal telefono: "apri BYTE GETTONE" e poi i pezzi (8 byte di posizione, poi i dati); "elenco" per i film della
+ * chiavetta, "disco PERCORSO" per sceglierne uno, "guarda" per ritrovare quello gia' partito; "ferma".
+ * Verso il telefono: "pezzo DA QUANTI", "stato va|attesa SCORTA", "occupato", "aspetta", "fine CODICE", "film BYTE PERCORSO", "elenco STATO". */
 #define _GNU_SOURCE
 #include <arpa/inet.h>
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <inttypes.h>
+#include <limits.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdint.h>
@@ -35,6 +39,8 @@
 #define CLIENTI 8
 #define LETTORI 4
 #define TESTA 4096          /* richiesta HTTP piu' lunga accettata */
+#define PERCORSO 400        /* nome piu' lungo di un film sulla chiavetta, cartelle comprese */
+#define ELENCO 300          /* quanti film elencare */
 #define MASSIMO (1LL << 40) /* film piu' grande accettato */
 #ifndef PERSO
 #define PERSO 120 /* secondi senza telefono prima di chiudere il film */
@@ -99,13 +105,15 @@ static uint8_t *mem;
 static uint64_t giro;
 
 /* ---------- film in corso ---------- */
-static int64_t grande;   /* byte del film; 0 = nessun film */
+static int64_t grande;   /* byte del film; 0 = nessun film. Se viene dalla chiavetta mem e' vuota e ponte fa solo da telecomando */
 static char gettone[33]; /* riconosce lo stesso telefono quando si riattacca */
 static int64_t punto;    /* dove sta leggendo il lettore */
 static double sparito, detto;
 static pid_t figlio;
 static double uccidi;
 static char **programma;
+static int argomenti, elenchi, sweb = -1, sfilm = -1;
+static const char *chiavetta = "/run/chiavetta";
 
 static struct cliente {
 	int fd, ws; /* fd -1 = libero; ws 0 = sta ancora chiedendo, 1 = aperto, 2 = salutato: si butta quello che arriva ancora */
@@ -119,7 +127,7 @@ static struct cliente {
 	uint64_t pos;
 	uint8_t da[8], ctl[126];
 	int nctl, dove; /* dove = posto che si sta riempiendo */
-	char txt[128];
+	char txt[PERCORSO + 32];
 } cli[CLIENTI];
 static struct cliente *tel; /* il telefono che manda il film */
 static struct { int fd, aspetta; double da; struct { uint64_t da; uint32_t n; } c; int nc; } let[LETTORI];
@@ -151,13 +159,23 @@ static void lascia(struct cliente *c)
 				posto[i].stato = LIBERO;
 	}
 }
+static int incarta(uint8_t *o, int op, const void *d, int n)
+{
+	int t = n < 126 ? 2 : 4;
+	o[0] = 0x80 | op;
+	o[1] = n < 126 ? n : 126;
+	if (t == 4)
+		o[2] = n >> 8, o[3] = n;
+	memcpy(o + t, d, n);
+	return n + t;
+}
 static int manda_op(struct cliente *c, int op, const void *d, int n)
 {
-	uint8_t o[130] = {0x80 | op, n};
-	if (c->fd < 0 || n > 125)
+	uint8_t o[PERCORSO + 64];
+	if (c->fd < 0 || n > PERCORSO + 60)
 		return -1;
-	memcpy(o + 2, d, n);
-	if (send(c->fd, o, n + 2, MSG_DONTWAIT | MSG_NOSIGNAL) == n + 2)
+	n = incarta(o, op, d, n);
+	if (send(c->fd, o, n, MSG_DONTWAIT | MSG_NOSIGNAL) == n)
 		return 0;
 	stacca(c); /* se non passa nemmeno questo il telefono non legge piu' */
 	return -1;
@@ -199,13 +217,18 @@ static void finito(int codice)
 		kill(-figlio, SIGTERM);
 		uccidi = adesso() + 5;
 	}
-	munmap(mem, (size_t)B * POSTI);
+	if (mem)
+		munmap(mem, (size_t)B * POSTI);
 	mem = 0;
 	grande = 0;
 	memset(posto, 0, sizeof posto);
 }
-static int lancia(void)
+static int lancia(const char *film)
 {
+	char *a[argomenti + 2];
+	memcpy(a, programma, argomenti * sizeof *a);
+	a[argomenti] = (char *)film;
+	a[argomenti + 1] = 0;
 	figlio = fork();
 	if (figlio < 0)
 		return -1;
@@ -216,7 +239,7 @@ static int lancia(void)
 		sigemptyset(&v);
 		sigprocmask(SIG_SETMASK, &v, 0);
 		signal(SIGPIPE, SIG_DFL);
-		execvp(programma[0], programma);
+		execvp(a[0], a);
 		_exit(127);
 	}
 	setpgid(figlio, figlio);
@@ -242,13 +265,13 @@ static void apri(struct cliente *c, const char *t)
 		detto = 0;
 		return;
 	}
-	if (tel) {
+	if (tel && mem) {
 		DI(c, "occupato");
 		saluta(c);
 		return;
 	}
 	if (grande)
-		finito(-2);
+		finito(mem ? -2 : -1);
 	if (figlio > 0) { /* il lettore di prima sta ancora chiudendo */
 		DI(c, "aspetta");
 		saluta(c);
@@ -267,8 +290,166 @@ static void apri(struct cliente *c, const char *t)
 	detto = 0;
 	tel = c;
 	fprintf(stderr, "ponte: film di %lld byte\n", n);
-	if (lancia())
+	if (lancia("telefono:"))
 		finito(126);
+}
+
+/* ---------- chiavetta ---------- */
+static int scrivi_tutto(int f, const void *d, int n)
+{
+	for (int k = 0; k < n;) {
+		struct pollfd p = {f, POLLOUT, 0};
+		if (poll(&p, 1, 3000) <= 0)
+			return -1;
+		int r = send(f, (const char *)d + k, n - k, MSG_DONTWAIT | MSG_NOSIGNAL);
+		if (r < 0 && errno != EAGAIN && errno != EINTR)
+			return -1;
+		k += r > 0 ? r : 0;
+	}
+	return 0;
+}
+static int testo_buono(const char *s) /* UTF-8 giusto e senza caratteri di controllo: un nome strano non deve far cadere la pagina */
+{
+	const uint8_t *p = (const uint8_t *)s;
+	while (*p) {
+		int n = *p < 0x80 ? 0 : *p >= 0xc2 && *p < 0xe0 ? 1 : (*p & 0xf0) == 0xe0 ? 2 : *p >= 0xf0 && *p < 0xf5 ? 3 : -1;
+		if (n < 0 || *p < 32 || *p == 127)
+			return 0;
+		if ((*p == 0xe0 && p[1] < 0xa0) || (*p == 0xed && p[1] > 0x9f) || (*p == 0xf0 && p[1] < 0x90) || (*p == 0xf4 && p[1] > 0x8f))
+			return 0;
+		for (p++; n; n--, p++)
+			if ((*p & 0xc0) != 0x80)
+				return 0;
+	}
+	return 1;
+}
+static int e_film(const char *n)
+{
+	static const char *const e[] = {".mp4", ".m4v", ".mov", ".mkv", ".webm", ".ts", ".avi"};
+	const char *p = strrchr(n, '.');
+	for (unsigned i = 0; p && i < sizeof e / sizeof *e; i++)
+		if (!strcasecmp(p, e[i]))
+			return 1;
+	return 0;
+}
+static int visti, trovati;
+static int fruga(int f, const char *rel, int piani)
+{
+	char d[PATH_MAX], r[PERCORSO + 1];
+	uint8_t o[PERCORSO + 64];
+	struct dirent **e = 0;
+	struct stat z;
+	int male = 0;
+	snprintf(d, sizeof d, "%s/%s", chiavetta, rel);
+	int n = scandir(d, &e, 0, alphasort);
+	for (int giro = 0; giro < 2; giro++) /* prima i film di questa cartella, poi le cartelle dentro */
+		for (int i = 0; i < n; i++) {
+			const char *q = e[i]->d_name;
+			if (male || trovati >= ELENCO || *q == '.' || ++visti > 40000 || snprintf(r, sizeof r, "%s%s%s", rel, *rel ? "/" : "", q) >= (int)sizeof r || !testo_buono(r) ||
+			    snprintf(d, sizeof d, "%s/%s", chiavetta, r) >= (int)sizeof d || lstat(d, &z))
+				continue;
+			if (giro && S_ISDIR(z.st_mode) && piani)
+				male = fruga(f, r, piani - 1);
+			if (!giro && S_ISREG(z.st_mode) && e_film(q)) {
+				char s[PERCORSO + 32];
+				int k = snprintf(s, sizeof s, "film %lld %s", (long long)z.st_size, r);
+				male = scrivi_tutto(f, o, incarta(o, 1, s, k));
+				trovati++;
+			}
+		}
+	for (int i = 0; i < n; i++)
+		free(e[i]);
+	free(e);
+	return male;
+}
+/* Una chiavetta lenta o rotta puo' bloccare chi la legge: l'elenco lo fa un processo a parte, che poi chiude la connessione da solo */
+static void elenca(struct cliente *c)
+{
+	char p[PATH_MAX], stato[64] = "assente";
+	snprintf(p, sizeof p, "%s.chiesta", chiavetta); /* dice allo script che adesso la presa USB serve per una chiavetta */
+	int f = open(p, O_WRONLY | O_CREAT | O_CLOEXEC, 0600);
+	if (f >= 0)
+		close(f);
+	pid_t x = elenchi < 2 ? fork() : -1;
+	if (x) {
+		elenchi += x > 0;
+		stacca(c);
+		return;
+	}
+	signal(SIGTERM, SIG_DFL);
+	alarm(30);
+	for (int i = 0; i < CLIENTI; i++)
+		if (&cli[i] != c && cli[i].fd >= 0)
+			close(cli[i].fd);
+	for (int i = 0; i < LETTORI; i++)
+		if (let[i].fd >= 0)
+			close(let[i].fd);
+	close(sweb);
+	close(sfilm);
+	snprintf(p, sizeof p, "%s.stato", chiavetta);
+	f = open(p, O_RDONLY);
+	int n = f < 0 ? 0 : read(f, stato, sizeof stato - 1);
+	if (n > 0)
+		stato[n] = 0;
+	stato[strspn(stato, "abcdefghijklmnopqrstuvwxyz")] = 0;
+	if (!strcmp(stato, "pronta") && fruga(c->fd, "", 4))
+		_exit(0);
+	uint8_t o[128];
+	char s[80];
+	n = incarta(o, 1, s, snprintf(s, sizeof s, "elenco %s", stato));
+	n += incarta(o + n, 8, "\x03\xe8", 2);
+	if (!scrivi_tutto(c->fd, o, n) && !shutdown(c->fd, SHUT_WR)) {
+		struct pollfd q = {c->fd, POLLIN, 0};
+		while (poll(&q, 1, 3000) > 0 && recv(c->fd, o, sizeof o, 0) > 0)
+			;
+	}
+	_exit(0);
+}
+static void disco(struct cliente *c, const char *nome)
+{
+	char p[PATH_MAX], v[PATH_MAX], base[PATH_MAX];
+	struct stat z;
+	int n;
+	if (tel && mem) {
+		DI(c, "occupato");
+		saluta(c);
+		return;
+	}
+	/* il percorso arriva da fuori: deve restare dentro la chiavetta anche passando per i collegamenti */
+	snprintf(p, sizeof p, "%s/%s", chiavetta, nome);
+	if (!*nome || strlen(nome) > PERCORSO || !testo_buono(nome) || !e_film(nome) || !realpath(chiavetta, base) || !realpath(p, v) || strncmp(v, base, n = strlen(base)) || v[n] != '/' || stat(v, &z) ||
+	    !S_ISREG(z.st_mode)) {
+		DI(c, "fine 12");
+		saluta(c);
+		return;
+	}
+	if (grande)
+		finito(mem ? -2 : -1);
+	if (figlio > 0) {
+		DI(c, "aspetta");
+		saluta(c);
+		return;
+	}
+	grande = 1;
+	*gettone = 0;
+	detto = 0;
+	tel = c;
+	fprintf(stderr, "ponte: film dalla chiavetta\n");
+	if (lancia(v))
+		finito(126);
+}
+static void guarda(struct cliente *c)
+{
+	if (grande && !mem && !tel) {
+		tel = c;
+		detto = 0;
+		return;
+	}
+	if (tel)
+		DI(c, "occupato");
+	else
+		DI(c, "fine -3");
+	saluta(c);
 }
 
 /* ---------- lettore ---------- */
@@ -326,7 +507,7 @@ static void nuovo_lettore(int s)
 		;
 	uint64_t n = grande;
 	setsockopt(f, SOL_SOCKET, SO_SNDBUF, &g, sizeof g);
-	if (i == LETTORI || !grande || send(f, &n, 8, MSG_DONTWAIT | MSG_NOSIGNAL) != 8) {
+	if (i == LETTORI || !mem || send(f, &n, 8, MSG_DONTWAIT | MSG_NOSIGNAL) != 8) {
 		close(f);
 		return;
 	}
@@ -354,7 +535,7 @@ static void chiedi(void)
 	int volo = 0;
 	int64_t p = punto / B, fine = (grande + B - 1) / B, v[LETTORI + AVANTI];
 	int nv = 0, urgenti = 0;
-	if (!tel)
+	if (!tel || !mem)
 		return;
 	for (int i = 0; i < POSTI; i++)
 		volo += posto[i].stato == CHIESTO;
@@ -385,7 +566,7 @@ static void racconta(void)
 	detto = o;
 	int64_t p = punto / B, b = p, s = 0;
 	int a = 0, k;
-	for (; b * B < grande && (k = cerca(b)) >= 0 && posto[k].stato == PIENO; b++)
+	for (; mem && b * B < grande && (k = cerca(b)) >= 0 && posto[k].stato == PIENO; b++)
 		s += lungo(b);
 	for (int i = 0; i < LETTORI; i++)
 		a |= let[i].fd >= 0 && let[i].aspetta && o - let[i].da > .7;
@@ -403,7 +584,15 @@ static int messaggio(struct cliente *c) /* -1 = chiudi */
 			apri(c, c->txt);
 		else if (!strcmp(c->txt, "ferma") && c == tel)
 			finito(-1);
-		else if (strcmp(c->txt, "ci sono"))
+		else if (c == tel)
+			return -1; /* un telefono, un film */
+		else if (!strncmp(c->txt, "disco ", 6))
+			disco(c, c->txt + 6);
+		else if (!strcmp(c->txt, "guarda"))
+			guarda(c);
+		else if (!strcmp(c->txt, "elenco"))
+			elenca(c);
+		else
 			return -1;
 		return 0;
 	}
@@ -430,7 +619,7 @@ static int dati(struct cliente *c, uint8_t *d, size_t n) /* dati gia' senza masc
 		c->pos += n;
 		return 0;
 	}
-	if (c != tel)
+	if (c != tel || !mem)
 		return -1;
 	while (n && c->pos < 8) {
 		c->da[c->pos++] = *d++;
@@ -664,12 +853,15 @@ int main(int c, char **v)
 			pw = v[i + 1];
 		else if (!strcmp(v[i], "-film"))
 			pf = v[i + 1];
+		else if (!strcmp(v[i], "-chiavetta"))
+			chiavetta = v[i + 1];
 		else
 			break;
 	}
 	if (i + 1 >= c || strcmp(v[i], "--"))
-		return fprintf(stderr, "Uso: ponte [-web SOCKET] [-film SOCKET] -- PROGRAMMA [ARGOMENTI]\n"), 2;
+		return fprintf(stderr, "Uso: ponte [-web SOCKET] [-film SOCKET] [-chiavetta CARTELLA] -- PROGRAMMA [ARGOMENTI]\n"), 2;
 	programma = v + i + 1;
+	argomenti = c - i - 1;
 	struct sigaction sa = {.sa_handler = segnale};
 	sigaction(SIGTERM, &sa, 0);
 	sigaction(SIGINT, &sa, 0);
@@ -678,7 +870,7 @@ int main(int c, char **v)
 		cli[i].fd = -1;
 	for (i = 0; i < LETTORI; i++)
 		let[i].fd = -1;
-	int web = porta(pw, SOCK_SEQPACKET), film = porta(pf, SOCK_STREAM);
+	int web = sweb = porta(pw, SOCK_SEQPACKET), film = sfilm = porta(pf, SOCK_STREAM);
 	if (web < 0 || film < 0)
 		return perror("ponte"), 1;
 	while (!basta) {
@@ -687,7 +879,7 @@ int main(int c, char **v)
 			p[2 + i] = (struct pollfd){cli[i].fd, POLLIN, 0};
 		for (i = 0; i < LETTORI; i++)
 			p[2 + CLIENTI + i] = (struct pollfd){let[i].fd, POLLIN, 0};
-		int fermo = !grande && figlio <= 0;
+		int fermo = !grande && figlio <= 0 && !elenchi;
 		for (i = 0; i < CLIENTI; i++)
 			fermo &= cli[i].fd < 0;
 		if (poll(p, 2 + CLIENTI + LETTORI, fermo ? -1 : 250) < 0)
@@ -716,7 +908,12 @@ int main(int c, char **v)
 			}
 		}
 		int e;
-		if (figlio > 0 && waitpid(figlio, &e, WNOHANG) == figlio) {
+		pid_t x;
+		while ((x = waitpid(-1, &e, WNOHANG)) > 0) {
+			if (x != figlio) {
+				elenchi--;
+				continue;
+			}
 			figlio = 0;
 			uccidi = 0;
 			finito(WIFEXITED(e) ? WEXITSTATUS(e) : 128 + WTERMSIG(e));
@@ -725,7 +922,7 @@ int main(int c, char **v)
 			kill(-figlio, SIGKILL);
 			uccidi = 0;
 		}
-		if (grande && !tel && o - sparito > PERSO)
+		if (mem && !tel && o - sparito > PERSO)
 			finito(-2);
 		chiedi();
 		racconta();
