@@ -64,4 +64,5 @@ Why it stays on with a picture: with the fan stopped, playing a video took the c
 - On the remote: chip temperature, a button to turn the lamp **off**, and a list saying
   why each tone was played.
 - Films that wait for the lamp, and pause when it turns off.
-- Signed updates over Wi-Fi.
+- [Signed updates over Wi-Fi](https://github.com/NarcoticGaMe/f300-linux/blob/claude/aggiornamenti-wifi/docs/wifi-updates.md): written, tested only in simulation.
+- [Adjusting the picture from a phone](phone-adjustments.md): same state.

@@ -55,6 +55,7 @@ telecomando e ventola arriveranno a gennaio 2027. Le guide sono in inglese:
 
 - [Uso quotidiano](docs/daily-use.md): film dal PC, telecomando, ventola
 - [Regolazioni dal telefono](docs/phone-adjustments.md): in sviluppo, provate solo in simulazione
+- [Aggiornamenti via Wi-Fi](https://github.com/NarcoticGaMe/f300-linux/blob/claude/aggiornamenti-wifi/docs/wifi-updates.md): progetto provato solo in simulazione, su un ramo a parte
 - [Cartelle e costruzione](docs/building.md)
 - [Note tecniche](docs/technical-notes.md): partizioni, piedini, registri
 - [Componenti](docs/components.md): provenienza e licenze
