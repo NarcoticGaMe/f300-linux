@@ -1,6 +1,6 @@
 # Regolazioni dal telefono
 
-Una pagina servita dal proiettore, senza HTTPS e senza librerie: trapezio con le foto, colore del muro, suono, messa a fuoco, posizioni salvate e film che stanno nel telefono.
+Una pagina servita dal proiettore, senza HTTPS e senza librerie: trapezio con le foto, colore del muro, suono, messa a fuoco, posizioni salvate e film, dal telefono o da una chiavetta USB.
 
 > **Stato: provato solo in simulazione.** Niente di questa cartella è ancora girato sul proiettore o su un telefono vero.
 
@@ -32,7 +32,7 @@ Tre preset e una misura: 12 secondi di silenzio, 10 di rumore rosa, e la pagina 
 
 Il telefono fa da disco. Il lettore chiede un punto del film, `ponte` lo chiede alla pagina, e la pagina legge solo quel pezzo del file. Sul proiettore non si salva niente: in memoria restano al massimo 32 MB vicino al punto che si sta guardando. Così vanno anche i film più grandi della memoria, quelli con l'indice in fondo (come li registrano i telefoni) e i salti avanti e indietro.
 
-Prima di partire la pagina guarda dentro il file e rifiuta quello che il chip non legge: 10 bit o HDR, 4K, AV1, VP9, film protetti. Avvisa se il video è girato, perché per ora uscirebbe sdraiato.
+Prima di partire la pagina guarda dentro il file e rifiuta quello che il chip non legge: 10 bit o HDR, 4K, AV1, VP9, film protetti.
 
 La pagina deve restare aperta. Senza HTTPS il browser non può chiedere di tenere acceso lo schermo: un filmino muto in ripetizione dovrebbe bastare, ma **va provato su iPhone e Galaxy veri**. Se il telefono si addormenta il film aspetta, e riparte quando torna. Dopo due minuti si chiude.
 
@@ -43,6 +43,15 @@ La pagina deve restare aperta. Senza HTTPS il browser non può chiedere di tener
 | `proiettore/ponte.c` | Sta tra pagina e lettore. Non apre porte di rete e non comanda la lampada |
 | `proiettore/consegna.h` | Il servizio web passa a `ponte` la connessione di `GET /video` |
 | `proiettore/telefono_io.h` | Due righe nel lettore per leggere `telefono:` come se fosse un file |
+| `proiettore/gira.h` | Raddrizza i video girati, come quelli fatti in verticale, prima di trapezio e colore |
+| `proiettore/avvia-film` | Il programma che `ponte` lancia: controlla la lampada e passa il film al lettore |
+| `proiettore/chiavetta` | Monta la chiavetta in sola lettura |
+
+### Film dalla chiavetta
+
+La pagina mostra fino a 300 film, cartelle comprese. Una volta partito, il film va avanti anche a pagina chiusa; riaprendola si ritrova il pulsante per fermarlo. FAT32 ed ext4, più exFAT se il kernel lo ha: **da controllare sul proiettore**. Su FAT32 un file non può superare 4 GB. NTFS no.
+
+La presa USB è una sola e all'accensione fa da scheda di rete, che serve per rimediare col cavo. Diventa una presa per chiavette quando si apre l'elenco dei film, e torna com'era al riavvio. Se in quel momento c'è un computer collegato non cambia niente.
 
 ## Aggancio a hdmi.c
 
@@ -68,11 +77,13 @@ Servono gli stessi controlli su `Host` e `Origin` del telecomando. **Non esiste 
 
 ### Aggancio dei film
 
-1. `ponte -- PROGRAMMA` parte all'avvio. `PROGRAMMA` è fisso e deve fare quello che fa già `guarda`: stesse protezioni, film che parte solo a lampada accesa. **Deve uscire con 10 se la lampada è spenta**: la pagina lo dice e chiede di usare il tasto.
-2. Il lettore prende `telefono:` come nome del film e usa `tel_ingresso()`.
-3. Se il Wi-Fi si ferma il lettore deve fermare anche l'orologio, con `tel_aspetta()`. Altrimenti, quando i dati tornano, salta immagini per recuperare.
-4. I pulsanti di pausa e salti sono quelli del telecomando, mostrato sotto il film in un riquadro. Se il servizio web manda `X-Frame-Options`, deve essere `SAMEORIGIN`.
-5. I video girati in verticale: c'è l'angolo nel file, il lettore deve ancora usarlo.
+`monta.sh CARTELLA` mette pagina, `ponte`, `chiavetta` e `avvia-film` nel sistema già preparato e li fa partire da `servizi`. Restano da fare nei sorgenti del lettore e del servizio web, che non sono ancora nel repository:
+
+1. Il lettore va in `/opt/lettore` e riceve il nome del film: `telefono:` oppure un percorso. Esce con 0 alla fine e con **11 se il chip non legge il film**. Se la lampada si spegne si comporta come con `guarda`.
+2. Per `telefono:` usa `tel_ingresso()`. Se il Wi-Fi si ferma deve fermare anche l'orologio, con `tel_aspetta()`: altrimenti, quando i dati tornano, salta immagini per recuperare.
+3. Se `gira_angolo()` non è 0, ogni immagine passa da `gira_parte()`, e trapezio e colore lavorano sul risultato.
+4. Il servizio web consegna `GET /video` a `ponte` e serve `/opt/telefono.html.gz`.
+5. I pulsanti di pausa e salti sono quelli del telecomando, mostrato sotto il film in un riquadro. Se il servizio web manda `X-Frame-Options`, deve essere `SAMEORIGIN`.
 
 ## Provare la pagina senza proiettore
 
@@ -82,14 +93,15 @@ python3 linux/telefono/prove/server.py --rete
 
 Dal telefono, sullo stesso Wi-Fi, apri `http://INDIRIZZO-DEL-PC:8080/#prova`. Per avere qualcosa da fotografare apri sul PC `http://127.0.0.1:8080/griglia` a schermo intero.
 
-## Prove dal vivo, in ordine
+## Altre prove in simulazione
 
-Le prime due non richiedono il proiettore.
+Oltre a `prove/tutte.sh` ce ne sono due che vogliono un kernel arm64 e un busybox statico:
 
-1. **Foto e video** da iPhone e Galaxy con `server.py`: devono uscire "FOTO OK" e "VIDEO OK".
-2. **Griglia sul monitor**: la foto deve dare circa 84 punti su 84.
-3. **`proprieta-schermo`** sul proiettore, a lampada spenta: sola lettura.
-4. **Versione nuova in RAM**: tempo per immagine e temperatura con trapezio e colore insieme. A 60 immagini al secondo ogni immagine ha 16,7 ms, e il solo trapezio ne usa circa 12.
-5. **Trapezio sul muro**, poi verifica con un metro: le due diagonali devono essere uguali.
-6. **Colore e suono**, a orecchio e a occhio, prima e dopo.
-7. **Film dal telefono**: prima la velocità vera del Wi-Fi (la pagina la scrive sotto "Il film va"), poi dieci minuti di film su iPhone e su Galaxy senza toccare lo schermo, poi un salto, poi il telefono bloccato e sbloccato. Guardare la memoria libera con un film a 1080p.
+```bash
+python3 linux/telefono/prove/chiavetta.py KERNEL BUSYBOX MODULI   # chiavette USB finte infilate e tolte in QEMU
+python3 linux/telefono/prove/montaggio.py KERNEL BUSYBOX          # monta.sh, pacco per il Wi-Fi e avvio in QEMU
+```
+
+## Prove dal vivo
+
+L'elenco unico, in ordine, è in [PROVE-DAL-VIVO.md](../PROVE-DAL-VIVO.md).

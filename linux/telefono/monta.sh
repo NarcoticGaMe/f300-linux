@@ -15,7 +15,7 @@ def dopo(a, b):
 dopo('[ -s /dati/trapezio ] && cp /dati/trapezio /run/trapezio', '\nfor x in colore suono; do [ -s /dati/$x ] && cp /dati/$x /run/$x; done')
 dopo('d "SSH avviato, impronta $(cat /run/impronta)"', '''
 # 3b. film dal telefono e dalla chiavetta. Nessuna porta nuova: ponte riceve le connessioni dal servizio web
-[ -z "$SOC" ] && { while :; do nice -n 5 ponte -- /bin/avvia-film 2>>/run/ponte.log; [ "$(wc -c < /run/ponte.log)" -gt 200000 ] && : > /run/ponte.log; sleep 2; done & chiavetta & }''')
+[ -z "$SOC" ] && { while :; do ponte -- /bin/avvia-film 2>>/run/ponte.log; [ "$(wc -c < /run/ponte.log)" -gt 200000 ] && : > /run/ponte.log; sleep 2; done & chiavetta & }''')
 open(sys.argv[2], 'w').write(s)
 P
 sh -n $T/servizi; ${GCC_MUSL:-aarch64-buildroot-linux-musl-gcc} -O2 -mcpu=cortex-a35 -static -s -Wall -o $T/ponte $Q/proiettore/ponte.c; python3 $Q/pagina/costruisci.py $T/p.html $T/p.h >/dev/null; gzip -9nc $T/p.html > $T/telefono.html.gz

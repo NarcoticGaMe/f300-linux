@@ -26,7 +26,7 @@ if len(sys.argv) > 2 and shutil.which('qemu-system-aarch64'):
 mount -t proc p /proc; mount -t sysfs s /sys; mount -t devtmpfs d /dev; mount -t tmpfs r /run; ip link set lo up
 echo "spenta 40 0" > /run/guardia; echo prova > /posto; servizi > /run/s.log 2>&1 &
 i=0; while [ ! -S /run/film.sock ] && [ $i -lt 60 ]; do sleep .5; i=$((i+1)); done
-cat /run/s.log; echo "SOCKET $(ls /run/*.sock | tr '\\n' ' ') TCP $(grep -c ' 0A ' /proc/net/tcp)" > /dev/kmsg
+cat /run/s.log /run/ponte.log; echo "SOCKET $(ls /run/*.sock | tr '\\n' ' ') TCP $(grep -c ' 0A ' /proc/net/tcp)" > /dev/kmsg
 avvia-film telefono:; echo "SPENTA esce $?" > /dev/kmsg; echo "accesa 40 99" > /run/guardia; avvia-film "/run/chiavetta/un film.mp4"; echo "ACCESA esce $?" > /dev/kmsg
 sleep 3; echo "CHIAVETTA stato $(cat /run/chiavetta.stato)" > /dev/kmsg; killall ponte; sleep 4; echo "RIPARTITO $(pidof ponte | wc -w)" > /dev/kmsg; poweroff -f
 '''); os.chmod(i + '/init', 0o755); subprocess.run('find . | cpio -o -H newc -R 0:0 --quiet | gzip -1 > ../i.gz', shell=True, cwd=i, check=True)
