@@ -4,7 +4,7 @@
  * Video.elenco() -> { stato, film: [{ nome, byte }] } */
 const Video = (() => {
   'use strict';
-  const indirizzo = () => 'ws://' + location.host + '/video';
+  const indirizzo = () => (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/video';
   function manda(file, dici, opz = {}) {
     const lontano = file.disco || file.guarda, insisti = opz.prove || 4;
     const g = [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, '0')).join('');

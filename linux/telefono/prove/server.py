@@ -1,10 +1,11 @@
-"""server.py [porta] [--rete]: prova la pagina senza proiettore. Senza --rete risponde solo a questo PC; con --rete anche ai telefoni sul Wi-Fi di casa.
+"""server.py [porta] [--rete] [--https CERTIFICATO.pem]: prova la pagina senza proiettore. Senza --rete risponde solo a questo PC; con --rete anche ai telefoni sul Wi-Fi di casa.
 / = la pagina, /griglia = la griglia da mostrare a schermo intero sul monitor e fotografare. I valori finiscono in una cartella temporanea. Ctrl+C per chiudere.
+Con --https (certificato e chiave nello stesso file) la pagina puo' usare la fotocamera in diretta, se il telefono si fida del certificato.
 Con LETTORE='programma argomenti' nell'ambiente parte anche ponte, e la scheda Film manda i film a quel programma."""
-import ctypes, http.server, ipaddress, os, signal, subprocess, sys, tempfile
+import ctypes, http.server, ipaddress, os, signal, ssl, subprocess, sys, tempfile
 Q = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, Q + '/../pagina'); sys.dont_write_bytecode = True
 import costruisci
-rete = '--rete' in sys.argv; porta = next((int(a) for a in sys.argv[1:] if a.isdigit()), 8080)
+rete = '--rete' in sys.argv; cert = sys.argv[sys.argv.index('--https') + 1] if '--https' in sys.argv else None; schema = 'https://' if cert else 'http://'; porta = next((int(a) for a in sys.argv[1:] if a.isdigit()), 8080)
 T = os.environ.get('CARTELLA') or tempfile.mkdtemp(prefix='telefono-'); [os.makedirs(T + d, exist_ok=True) for d in ('/run', '/dati')]
 subprocess.run(['gcc', '-O2', '-w', f'-DTEL_RUN="{T}/run"', f'-DTEL_DATI="{T}/dati"', '-o', T + '/telefono', Q + '/../proiettore/telefono.c', '-lm'], check=True)
 punti = ''.join(f'<circle cx="{50 + 84 * i}" cy="{48 + 84 * j}" r="{24 if (i, j) in ((5, 3), (7, 3), (5, 2)) else 13}"/>' for i in range(12) for j in range(7))
@@ -20,7 +21,7 @@ class S(http.server.BaseHTTPRequestHandler):
         nome = h.rsplit(':', 1)[0]
         try: giusto = ipaddress.ip_address(nome).is_private
         except ValueError: giusto = nome == 'localhost'
-        return ip.is_private and giusto and (o is None or o == 'http://' + h)
+        return ip.is_private and giusto and (o is None or o == schema + h)
     def manda(s, k, b, t='text/plain; charset=utf-8'):
         s.send_response(k); s.send_header('Content-Type', t); s.send_header('Content-Length', str(len(b))); s.send_header('Cache-Control', 'no-store'); s.send_header('X-Frame-Options', 'SAMEORIGIN'); s.end_headers(); s.wfile.write(b)
     def consegna(s): # come fara' il servizio web vero: passa la connessione a ponte e la dimentica
@@ -48,7 +49,8 @@ if __name__ == '__main__':
     signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))
     ponte = LETTORE and subprocess.Popen([T + '/ponte', '-web', T + '/video.sock', '-film', T + '/film.sock', '-chiavetta', T + '/usb', '--', *LETTORE.split()], env={**os.environ, 'FILM': T + '/film.sock'})
     v = V(('0.0.0.0' if rete else '127.0.0.1', porta), S)
-    print(f'Apri http://{"INDIRIZZO-DI-QUESTO-PC" if rete else "127.0.0.1"}:{porta}/#prova   griglia: http://127.0.0.1:{porta}/griglia', flush=True)
+    if cert: x = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); x.load_cert_chain(cert); v.socket = x.wrap_socket(v.socket, server_side=True, do_handshake_on_connect=False)
+    print(f'Apri {schema}{"INDIRIZZO-DI-QUESTO-PC" if rete else "127.0.0.1"}:{porta}/#prova   griglia: {schema}127.0.0.1:{porta}/griglia', flush=True)
     try: v.serve_forever()
     except KeyboardInterrupt: pass
     finally: ponte and ponte.terminate()

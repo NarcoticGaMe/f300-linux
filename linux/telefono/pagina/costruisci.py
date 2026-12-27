@@ -2,7 +2,7 @@
 import gzip, os, sys
 q = os.path.dirname(os.path.abspath(__file__)) + '/'
 def pagina():
-    js = ''.join('<script>\n' + open(q + f, encoding='utf-8').read().replace('</script', '<\\/script') + '</script>\n' for f in ('geometria.js', 'audio.js', 'colore.js', 'formato.js', 'video.js'))
+    js = ''.join('<script>\n' + open(q + f, encoding='utf-8').read().replace('</script', '<\\/script') + '</script>\n' for f in ('geometria.js', 'raccolta.js', 'audio.js', 'colore.js', 'formato.js', 'video.js'))
     h = open(q + 'telefono.html', encoding='utf-8').read()
     assert h.count('<!--SCRIPT-->\n') == 1
     return h.replace('<!--SCRIPT-->\n', js).encode()

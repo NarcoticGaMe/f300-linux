@@ -120,6 +120,9 @@ function tenta(g, w, h, media, m) {
 /* ---------- calcolo ---------- */
 /* ottiche: fp, cx, cy del proiettore in punti del pannello; fc focale del telefono in lati lunghi della foto; k1 distorsione residua */
 const OTTICHE = { fp: 1.25 * PW, cx: PW / 2, cy: PH / 2, fc: .72, k1: 0 }, SCARTI = { fp: .15 * PW, cx: .03 * PW, cy: .12 * PH, fc: .06, k1: .01 };
+/* nei video il telefono ritaglia il sensore: focale piu' lunga e meno nota. La stabilizzazione sposta il centro da uno scatto all'altro, poco nelle foto (lente mobile)
+ * e di piu' nei video: quanto, in lati lunghi */
+const VIDEO = { fc: .83, scarto: .1 }, centro = f => f.video ? .012 : .004;
 const NOMI = ['fp', 'cx', 'cy', 'fc', 'k1'];
 /* punto del pannello -> punto 3D sul muro, visto dal proiettore; muro a*x+b*y+z=1 */
 const sulMuro = (o, n, [u, v]) => { const x = (u - o.cx) / o.fp, y = (v - o.cy) / o.fp, l = 1 / (n[0] * x + n[1] * y + 1); return [x * l, y * l, l]; };
@@ -137,21 +140,28 @@ function posa(o, n, f) { /* da dove e' stata scattata la foto, dato il muro: sol
   /* muro -> proiettore: assi x,y,m e origine */ const m = uno([n[0], n[1], 1]), x = uno(pv([0, 1, 0], m)), y = pv(m, x), d = 1 / lun([n[0], n[1], 1]);
   const R = mul(Rm, [x, y, m]), T = [0, 1, 2].map(i => t[i] - Rm[i][2] * d); return { costo, p: [...rotv(R), ...T] };
 }
-function residui(P, foto, gruppi, base, sc) {
-  const o = {}; NOMI.forEach((k, i) => o[k] = base[k] + P[i] * sc[k]); const out = P.slice(0, 5).map(x => x); let c = 5 + 2 * gruppi;
-  for (const f of foto) {
-    const n = [P[5 + 2 * f.g], P[6 + 2 * f.g]], R = rot(P.slice(c, c + 3)), t = P.slice(c + 3, c + 6), F = o.fc * f.L, s = f.L / 2000; c += 6;
+/* numeri da trovare: 5 ottiche, 2 per muro, poi per ogni foto 6 di posa e 2 di centro */
+const QF = 8;
+function residui(P, foto, gruppi, base, sc, solo) { /* solo: gli errori della sola foto numero solo */
+  const o = {}; NOMI.forEach((k, i) => o[k] = base[k] + P[i] * sc[k]); const out = solo === undefined ? P.slice(0, 5) : []; let c = 5 + 2 * gruppi;
+  foto.forEach((f, z) => {
+    const c0 = c; c += QF; if (solo !== undefined && z !== solo) return;
+    const n = [P[5 + 2 * f.g], P[6 + 2 * f.g]], R = rot(P.slice(c0, c0 + 3)), t = P.slice(c0 + 3, c0 + 6), F = o.fc * f.L, s = f.L / 2000, mx = f.w / 2 + P[c0 + 6] * centro(f) * f.L, my = f.h / 2 + P[c0 + 7] * centro(f) * f.L; out.push(P[c0 + 6], P[c0 + 7]);
     for (const p of f.punti) {
       const X = sulMuro(o, n, punto(p[0], p[1])), q = [0, 1, 2].map(i => R[i][0] * X[0] + R[i][1] * X[1] + R[i][2] * X[2] + t[i]), x = q[0] / q[2], y = q[1] / q[2], k = 1 + o.k1 * (x * x + y * y) * 4;
-      out.push((F * x * k + f.w / 2 - p[2]) / s / .5, (F * y * k + f.h / 2 - p[3]) / s / .5); /* errore atteso: mezzo punto su una foto da 2000 */
+      out.push((F * x * k + mx - p[2]) / s / .5, (F * y * k + my - p[3]) / s / .5); /* errore atteso: mezzo punto su una foto da 2000 */
     }
-  }
+  });
   return out;
 }
 const somma = r => r.reduce((s, x) => s + (Math.abs(x) < 6 ? x * x : 12 * Math.abs(x) - 36), 0); /* gli errori enormi pesano meno */
-function normali(P, f) {
-  const r = f(P), n = P.length, J = P.map((x, i) => { const q = P.slice(), d = 1e-5; q[i] += d; const s = f(q); return s.map((y, k) => (y - r[k]) / d); });
-  const pesi = r.map(x => Math.abs(x) < 6 ? 1 : 6 / Math.abs(x)), N = [], b = []; for (let i = 0; i < n; i++) { N.push(new Float64Array(n)); let s = 0; for (let k = 0; k < r.length; k++) s -= J[i][k] * r[k] * pesi[k]; b.push(s); for (let j = 0; j <= i; j++) { let t = 0; for (let k = 0; k < r.length; k++) t += J[i][k] * J[j][k] * pesi[k]; N[i][j] = N[j][i] = t; } }
+function normali(P, f) { /* i numeri di una foto toccano solo i suoi errori: il resto della matrice e' zero e non si calcola */
+  const r = f(P), n = P.length, d = 1e-5, J = P.map((x, i) => { const Q = P.slice(); Q[i] += d; const [k, da] = f.dove(i), s = k < 0 ? f(Q) : f(Q, k); return { da, v: Float64Array.from(s, (y, j) => (y - r[da + j]) / d) }; });
+  const pesi = r.map(x => Math.abs(x) < 6 ? 1 : 6 / Math.abs(x)), N = [], b = [];
+  for (let i = 0; i < n; i++) {
+    const A = J[i], fA = A.da + A.v.length; N.push(new Float64Array(n)); let s = 0; for (let k = A.da; k < fA; k++) s -= A.v[k - A.da] * r[k] * pesi[k]; b.push(s);
+    for (let j = 0; j <= i; j++) { const B = J[j], fine = Math.min(fA, B.da + B.v.length); let t = 0; for (let k = Math.max(A.da, B.da); k < fine; k++) t += A.v[k - A.da] * B.v[k - B.da] * pesi[k]; N[i][j] = N[j][i] = t; }
+  }
   return { r, N, b };
 }
 function affina(P, f) { /* Levenberg-Marquardt */
@@ -162,9 +172,10 @@ function affina(P, f) { /* Levenberg-Marquardt */
   }
   return { P, c };
 }
-/* foto: [{punti,w,h,g}] dove g e' la posizione del proiettore (0 = quella attuale); base: ottiche gia' tarate, o niente: allora si parte da valori plausibili */
+/* foto: [{punti,w,h,g,video}] dove video dice che sono fotogrammi di una ripresa, g e' la posizione del proiettore (0 = quella attuale); base: ottiche gia' tarate, o niente: allora si parte da valori plausibili */
 function calcola(foto, base) {
   foto = foto.map(f => ({ ...f, g: f.g || 0, L: Math.max(f.w, f.h) })); const o = { ...OTTICHE, ...(base || {}) }, sc = {}, gruppi = 1 + Math.max(...foto.map(f => f.g)), ipotesi = []; NOMI.forEach(k => sc[k] = SCARTI[k] * (base ? .08 : 1));
+  if (foto[0].video && !base) { o.fc = VIDEO.fc; sc.fc = VIDEO.scarto; }
   for (let g = 0; g < gruppi; g++) {
     const F = foto.filter(f => f.g === g), Q = []; if (!F.length) return { motivo: 'manca una foto' };
     const costo = n => { let s = 0; for (const f of F) { const p = posa(o, n, f); if (!p) return 1e9; s += p.costo; } return s; }, K = 13, val = [];
@@ -172,8 +183,10 @@ function calcola(foto, base) {
     for (let i = 0; i < K; i++) for (let j = 0; j < K; j++) { let min = true; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) if ((a || b) && i + a >= 0 && i + a < K && j + b >= 0 && j + b < K && val[(i + a) * K + j + b] < val[i * K + j]) min = false; if (min) Q.push([val[i * K + j], [(i - 6) * .13, (j - 6) * .13]]); }
     ipotesi.push(Q.sort((a, b) => a[0] - b[0]).slice(0, 3).map(q => q[1]));
   }
-  const S = [], fr = P => residui(P, foto, gruppi, o, sc); let combi = [[]]; for (const q of ipotesi) combi = combi.flatMap(c => q.map(n => [...c, n])); 
-  for (const c of combi.slice(0, 9)) { const P = [0, 0, 0, 0, 0, ...c.flat()]; let ok = true; for (const f of foto) { const p = posa(o, c[f.g], f); if (!p) { ok = false; break; } P.push(...p.p); } if (!ok) continue; const r = affina(P, fr); if (r.P.every(isFinite)) S.push(r); }
+  const S = [], fr = (P, solo) => residui(P, foto, gruppi, o, sc, solo), righe = [];
+  { let da = 5; foto.forEach((f, k) => { for (let i = 0; i < QF; i++) righe.push([k, da]); da += 2 * f.punti.length + 2; }); } fr.dove = i => i < 5 + 2 * gruppi ? [-1, 0] : righe[i - 5 - 2 * gruppi];
+  let combi = [[]]; for (const q of ipotesi) combi = combi.flatMap(c => q.map(n => [...c, n])); 
+  for (const c of combi.slice(0, 9)) { const P = [0, 0, 0, 0, 0, ...c.flat()]; let ok = true; for (const f of foto) { const p = posa(o, c[f.g], f); if (!p) { ok = false; break; } P.push(...p.p, 0, 0); } if (!ok) continue; const r = affina(P, fr); if (r.P.every(isFinite)) S.push(r); }
   if (!S.length) return { motivo: 'calcolo non riuscito' };
   S.sort((a, b) => a.c - b.c); const scegli = s => { const t = {}; NOMI.forEach((k, i) => t[k] = o[k] + s.P[i] * sc[k]); return { ottiche: t, n: [s.P[5], s.P[6]] }; };
   /* via le soluzioni impossibili (muro a piu' di 40 gradi); se erano le migliori, le foto non bastano ancora */
@@ -189,6 +202,7 @@ function calcola(foto, base) {
   let gradi = 0; const Q = rettangolo(A.ottiche, A.n, 16 / 9);
   const ang = P => { const b = scegli({ P }), m = muro(b.ottiche, b.n), p = Q.map(m); return p.map((z, i) => { const a = p[(i + 3) % 4], c = p[(i + 1) % 4], u = [a[0] - z[0], a[1] - z[1]], v = [c[0] - z[0], c[1] - z[1]]; return Math.acos((u[0] * v[0] + u[1] * v[1]) / Math.hypot(...u) / Math.hypot(...v)) * 180 / Math.PI; }); }, a0 = ang(S[0].P), D = []; for (let i = 0; i < 7; i++) { const P = S[0].P.slice(); P[i] += 1e-4; D.push(ang(P).map((x, k) => (x - a0[k]) / 1e-4)); }
   for (let k = 0; k < 4; k++) { let s = 0; for (let i = 0; i < 7; i++) for (let j = 0; j < 7; j++) s += D[i][k] * D[j][k] * C[i][j]; gradi = Math.max(gradi, Math.sqrt(Math.max(0, s))); }
+  gradi *= Math.max(1, qualita / .5); /* foto peggiori del previsto: anche la stima lo dice */
   return { ...A, costo: S[0].c, qualita, ambigua, gradi, inclinazione: [Math.atan(A.n[0]) * 180 / Math.PI, Math.atan(A.n[1]) * 180 / Math.PI] };
 }
 /* con le ottiche salvate bastano meno foto, ma solo se vanno d'accordo con queste: un altro zoom o un altro telefono darebbero un errore silenzioso.

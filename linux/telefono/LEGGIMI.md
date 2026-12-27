@@ -1,6 +1,6 @@
 # Regolazioni dal telefono
 
-Una pagina servita dal proiettore, senza HTTPS e senza librerie: trapezio con le foto, colore del muro, suono, messa a fuoco, posizioni salvate e film, dal telefono o da una chiavetta USB.
+Una pagina servita dal proiettore, senza HTTPS e senza librerie: trapezio con un video, la fotocamera o le foto, colore del muro, suono, messa a fuoco, posizioni salvate e film, dal telefono o da una chiavetta USB.
 
 > **Stato: provato solo in simulazione.** Niente di questa cartella è ancora girato sul proiettore o su un telefono vero.
 
@@ -16,7 +16,19 @@ Le foto e i video delle misure restano nel telefono: al proiettore arrivano solo
 
 ### Trapezio
 
-Il proiettore mostra 84 punti. Il telefono li trova in due o più foto e calcola come è inclinato il muro, trattando il proiettore come una seconda macchina fotografica. Di solito bastano 3 foto, senza fogli o righelli. Le ottiche si ricavano da sole e restano nel telefono: dalla volta dopo possono bastarne 2. Se le ottiche salvate non vanno d'accordo con le foto, vengono scartate.
+Il proiettore mostra 84 punti. Il telefono li trova da punti di vista diversi e calcola come è inclinato il muro, trattando il proiettore come una seconda macchina fotografica. **Riconoscimento e calcolo girano tutti nel browser del telefono**: al proiettore arrivano solo i quattro angoli, e il suo lavoro resta quello che fa già per raddrizzare. Ci sono tre modi:
+
+| Modo | Serve HTTPS | Come va |
+|---|---|---|
+| Video | No | Si gira un video di circa 10 secondi muovendosi davanti al muro. `raccolta.js` sceglie i fotogrammi utili |
+| Fotocamera in diretta | Sì | Si inquadra e basta: la pagina dà i consigli e si ferma da sola. Il pulsante compare al posto di quello del video quando il browser lo permette |
+| Foto | No | Come prima, una alla volta |
+
+Dei video si usano solo i momenti in cui il telefono è quasi fermo e le viste diverse fra loro. La focale di un video non è quella delle foto, e la stabilizzazione sposta il centro dell'immagine: il calcolo ne tiene conto e le ottiche dei video non si salvano.
+
+**HTTPS.** Su Chrome la diretta è provata con un certificato fatto in casa. Per iPhone un certificato accettato solo dall'avviso potrebbe non bastare: [un progetto simile](https://github.com/zyads/eyes) scrive che non basta e fa installare un'autorità locale sul telefono, una volta sola. Quell'autorità andrebbe creata nel proiettore e mai pubblicata. Per questo la strada principale resta il video.
+
+Con le foto di solito ne bastano 3, senza fogli o righelli. Le ottiche si ricavano da sole e restano nel telefono: dalla volta dopo possono bastarne 2. Se le ottiche salvate non vanno d'accordo con le foto, vengono scartate.
 
 La correzione vale per immagini 16:9; per le altre forme `angoli.h` ricava il riquadro interno.
 
@@ -90,6 +102,8 @@ Servono gli stessi controlli su `Host` e `Origin` del telecomando. **Non esiste 
 ```bash
 python3 linux/telefono/prove/server.py --rete
 ```
+
+Con `--https CERTIFICATO.pem` si prova anche la fotocamera in diretta.
 
 Dal telefono, sullo stesso Wi-Fi, apri `http://INDIRIZZO-DEL-PC:8080/#prova`. Per avere qualcosa da fotografare apri sul PC `http://127.0.0.1:8080/griglia` a schermo intero.
 

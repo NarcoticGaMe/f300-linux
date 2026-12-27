@@ -17,6 +17,7 @@ Regole che valgono sempre:
 | Copiare la chiave privata degli aggiornamenti, dopo averla creata | Senza, per aggiornare serve di nuovo il cavo |
 | Aprire la pagina con `telefono/prove/server.py` da iPhone e Galaxy | "FOTO OK" e "VIDEO OK" |
 | Fotografare la griglia sul monitor | Circa 84 punti su 84 |
+| Nella scheda Trapezio, un video girando davanti al monitor | Almeno 4 viste buone. "Non torna" qui è normale: un monitor non ha un'ottica |
 
 ## 2. Lavoro sui sorgenti, senza toccare il proiettore
 
@@ -48,7 +49,7 @@ Dipende da quello che è rimasto sul PC, quindi in simulazione non si poteva far
 
 ## 5. Lampada accesa, sempre in RAM
 
-1. Trapezio con le foto: sul muro le due diagonali devono essere uguali.
+1. Trapezio con il video, poi con le foto per confronto: sul muro le due diagonali devono essere uguali.
 2. Colore e suono, prima e dopo.
 3. Dieci minuti di film da iPhone senza toccare lo schermo, poi un salto, poi telefono bloccato e sbloccato. Lo stesso con il Galaxy.
 4. Un video girato in verticale: dritto, e con la testa in su.
