@@ -69,7 +69,25 @@ never found. We resumed in small pieces, reading each one back to check it.
 If everything fails, the pinhole and the USB cable still work, because Maskrom is
 part of the chip.
 
+## 6. The first evening of films
+
+On 26 December, after a first film over HDMI, two more films came from the PC over
+Wi-Fi. That evening's version added films, keystone on films, a quieter fan and a phone
+remote. We tried it in RAM first, then wrote it to `recovery` and read it back. It
+started from memory 2 times out of 2.
+
+Three things worth remembering:
+
+- **A fan that stops can mean anything.** In the first test it went quiet earlier than
+  expected and seemed to pass. In fact our own check had stopped the program from
+  loading. The real test came later, on time.
+- **The refused lamp was a success.** The HDMI cable moved during the 6-second wait, and
+  the lamp stayed off.
+- **Unexplained:** for part of the evening the PC could not reach the projector over
+  Wi-Fi, and then it could again. We do not know why.
+
 ## Next
 
+- Signed updates over Wi-Fi, so the pinhole is only for emergencies.
 - Remove Android and free about 7.2 GB.
 - Use that space for a base that is easier to update. Not decided yet.

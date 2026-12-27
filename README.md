@@ -28,6 +28,9 @@ is managed over SSH.
 | Wi-Fi (2.4 and 5 GHz networks seen), SSH with key only | Works |
 | Keystone correction, horizontal and vertical | Works, makes the chip run warmer |
 | Hardware video decoding | 720p and 1080p up to 30 fps in tests; 1080p60 is too much |
+| Films sent from the PC over Wi-Fi | Works: 1 and 2 frames skipped in two films. Source not here yet |
+| Phone remote: volume, keystone, pause, skip | Works on the home Wi-Fi, no password. Source not here yet |
+| Fan that stops by itself when idle | Works. Source not here yet |
 | Focus | Manual ring, nothing to drive |
 | HDMI from a Fire TV Stick | Signal received, but the picture was black and silent. Copy protection is the main suspect. This project does not bypass it |
 | Removing Android | **Not done yet.** It no longer boots, but is still in memory |
@@ -53,8 +56,8 @@ there is a separate project:
 ## Using it
 
 1. Power on and connect HDMI. Two tones mean a picture has arrived.
-2. If you can hear the fan, press the button once: three tones, and the lamp
-   turns on.
+2. Press the button once: one tone, then 6 seconds to check that you can hear the
+   fan, then three tones and the lamp. If you do not hear the fan, press again.
 3. Press again to turn it off. Wait a minute before turning it on again.
 
 Over SSH:
@@ -70,13 +73,15 @@ Over SSH:
 ## Documentation
 
 - [Safety](docs/safety.md): read this first
+- [Daily use](docs/daily-use.md): films from the PC, phone remote, fan
 - [How we got there](docs/journey.md): the whole story, including the mistakes
 - [What was inside Android](docs/android-findings.md)
 - [Source code and building](docs/building.md): folders, what you must supply, order
 - [Technical notes](docs/technical-notes.md): partitions, pins, registers
 - [Components](docs/components.md): origins and licences
 
-The programs are in [`linux/`](linux), with comments in Italian. The complete build
+The programs are in [`linux/`](linux), with comments in Italian. They are one version
+behind the projector: films, remote and fan control will be added in January 2027. The complete build
 has not been repeated starting from this repository alone.
 
 ## What is not in this repository

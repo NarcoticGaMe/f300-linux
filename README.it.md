@@ -29,6 +29,9 @@ gestisce via SSH.
 | Wi-Fi (viste reti a 2,4 e 5 GHz), SSH solo con chiave | Funziona |
 | Correzione del trapezio, orizzontale e verticale | Funziona, ma scalda di più il chip |
 | Decodifica video del chip | 720p e 1080p fino a 30 fps nelle prove; 1080p60 è troppo |
+| Film mandati dal PC via Wi-Fi | Funziona: 1 e 2 immagini saltate in due film. Sorgenti non ancora qui |
+| Telecomando dal telefono: volume, trapezio, pausa, salti | Funziona sul Wi-Fi di casa, senza password. Sorgenti non ancora qui |
+| Ventola che si ferma da sola a riposo | Funziona. Sorgenti non ancora qui |
 | Fuoco | Ghiera manuale |
 | HDMI da una Fire TV Stick | Il segnale arriva, ma immagine nera e niente audio. Il sospetto principale è la protezione anticopia, che questo progetto non aggira |
 | Rimozione di Android | **Non ancora fatta.** Non si avvia più, ma è ancora in memoria |
@@ -36,7 +39,8 @@ gestisce via SSH.
 ## Come si usa
 
 1. Accendi e collega l'HDMI. Due toni: è arrivata l'immagine.
-2. Se senti la ventola, premi il tasto una volta: tre toni e la lampada si accende.
+2. Premi il tasto una volta: un tono, 6 secondi per controllare che la ventola si
+   senta, poi tre toni e la lampada. Se non la senti, ripremi.
 3. Ripremi per spegnere. Aspetta un minuto prima di riaccendere.
 
 Via SSH: `stato`, `volume 40`, `trapezio 8 5`, `trapezio via`, `altoparlante`.
@@ -46,8 +50,10 @@ Hardware, storia completa e dettagli sono nel [README inglese](README.md).
 ## I programmi
 
 Sono nella cartella [`linux/`](linux), con i commenti in italiano. La versione
-installata sul proiettore è in `linux/prova1/installa2/`. Le guide sono in inglese:
+installata è in `linux/prova1/installa2/`, ma è quella precedente: film,
+telecomando e ventola arriveranno a gennaio 2027. Le guide sono in inglese:
 
+- [Uso quotidiano](docs/daily-use.md): film dal PC, telecomando, ventola
 - [Cartelle e costruzione](docs/building.md)
 - [Note tecniche](docs/technical-notes.md): partizioni, piedini, registri
 - [Componenti](docs/components.md): provenienza e licenze

@@ -9,9 +9,9 @@ the label: we never opened it.
 - It measures the temperature of the **chip**, not of the lamp.
 - It drives the fan but **cannot tell whether the fan is really turning**. Your
   ears are the only fan sensor.
-- The longest continuous lamp test was **30 minutes**: the chip levelled off at 48
-  to 50 °C after about 20 minutes. The configured limit is 3 hours, so anything
-  beyond 30 minutes is untested in our controlled runs.
+- In a controlled 30-minute test the chip levelled off at 48 to 50 °C after about 20
+  minutes. The longest real use so far is a film with **61 minutes** of lamp, 53 °C at
+  most. The configured limit is 3 hours, so anything beyond an hour is untested.
 - The lamp has never been tested for long **together with keystone correction**. We
   estimate 55 to 58 °C, but have not measured it.
 
@@ -28,6 +28,12 @@ the label: we never opened it.
 - A second, independent check covers the case where the main program hangs. It
   passed 2 deliberate hangs out of 2, reacting after 3 seconds. It also has its own
   limits of 75 °C and 3 hours plus 30 seconds, tested only in simulation.
+
+## The fan now stops by itself
+
+In the version installed on 26 December the fan stops when the projector is idle. With
+the lamp on it is always driven, and it keeps running for at least 5 minutes after the
+lamp turns off. Do not unplug the projector before that. See [daily use](daily-use.md#fan).
 
 ## Rules we followed
 
