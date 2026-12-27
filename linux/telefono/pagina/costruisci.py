@@ -1,8 +1,8 @@
-"""costruisci.py USCITA.html [USCITA.h]: mette i tre moduli dentro la pagina, cosi' il proiettore serve un file solo. Il .h contiene la pagina compressa con gzip."""
+"""costruisci.py USCITA.html [USCITA.h]: mette i moduli dentro la pagina, cosi' il proiettore serve un file solo. Il .h contiene la pagina compressa con gzip."""
 import gzip, os, sys
 q = os.path.dirname(os.path.abspath(__file__)) + '/'
 def pagina():
-    js = ''.join('<script>\n' + open(q + f, encoding='utf-8').read().replace('</script', '<\\/script') + '</script>\n' for f in ('geometria.js', 'audio.js', 'colore.js'))
+    js = ''.join('<script>\n' + open(q + f, encoding='utf-8').read().replace('</script', '<\\/script') + '</script>\n' for f in ('geometria.js', 'audio.js', 'colore.js', 'formato.js', 'video.js'))
     h = open(q + 'telefono.html', encoding='utf-8').read()
     assert h.count('<!--SCRIPT-->\n') == 1
     return h.replace('<!--SCRIPT-->\n', js).encode()

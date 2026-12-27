@@ -7,9 +7,9 @@ h1{font-size:1.25rem;margin:.2rem 0 .8rem}h2{font-size:1.15rem;margin:0 0 .4rem}
 button,.foto{display:block;width:100%;min-height:3rem;padding:.6rem;border:1px solid #555;border-radius:.6rem;background:#262626;color:#eee;font:inherit;text-align:center;cursor:pointer}
 button:disabled,.foto.no{opacity:.4;pointer-events:none}.si{background:#e8b339;border-color:#e8b339;color:#111;font-weight:600}nav button[aria-current=true]{border-color:#e8b339;color:#e8b339}
 .foto{position:relative;overflow:hidden}.foto input{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:2rem;cursor:pointer}.foto:focus-within,button:focus-visible{outline:3px solid #8ab4f8}
-.riga{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:.5rem;margin:.6rem 0}section>*{margin:.6rem 0}section[hidden]{display:none}.nota{color:#bbb;font-size:.95rem}.esito{padding:.7rem;border-left:4px solid #e8b339;background:#1c1c1c;white-space:pre-line}.esito:empty{display:none}
+.riga{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:.5rem;margin:.6rem 0}section>*{margin:.6rem 0}[hidden]{display:none!important}.nota{color:#bbb;font-size:.95rem}.esito{padding:.7rem;border-left:4px solid #e8b339;background:#1c1c1c;white-space:pre-line}.esito:empty{display:none}
 svg,canvas{display:block;width:100%;height:auto;background:#000;border-radius:.4rem;touch-action:none}label.val{display:grid;grid-template-columns:7.5rem 1fr 3.2rem;align-items:center;gap:.5rem}input[type=range]{width:100%;height:2.4rem}
-input[type=text]{width:100%;padding:.7rem;font:inherit;background:#1c1c1c;color:#eee;border:1px solid #555;border-radius:.6rem}ol{padding-left:1.3rem}#stato{position:fixed;left:0;right:0;bottom:0;padding:.7rem 1rem;background:#2b2b2b;text-align:center}#stato:empty{display:none}#stato.male{background:#7a1f1f}
+iframe{width:100%;height:32rem;border:1px solid #555;border-radius:.6rem}input[type=text]{width:100%;padding:.7rem;font:inherit;background:#1c1c1c;color:#eee;border:1px solid #555;border-radius:.6rem}ol{padding-left:1.3rem}#stato{position:fixed;left:0;right:0;bottom:0;padding:.7rem 1rem;background:#2b2b2b;text-align:center}#stato:empty{display:none}#stato.male{background:#7a1f1f}
 </style></head><body>
 <h1>Regolazioni del proiettore</h1>
 <nav id="menu"></nav>
@@ -52,6 +52,15 @@ input[type=text]{width:100%;padding:.7rem;font:inherit;background:#1c1c1c;color:
 <section id="posizioni" hidden><h2>Posizioni salvate</h2><p>Ognuna ricorda trapezio, colore e suono.</p><div id="p-elenco"></div>
 <input id="p-nome" type="text" maxlength="20" placeholder="Nome, per esempio Salotto" aria-label="Nome della posizione"><button id="p-salva" class="si">Salva la situazione di adesso</button></section>
 
+<section id="film" hidden><h2>Guarda un film del telefono</h2>
+<p>Il film resta nel telefono e il proiettore se lo prende mentre va. Tieni aperta questa pagina fino alla fine.</p>
+<label class="foto si"><span>Scegli il film</span><input id="g-file" type="file" accept="video/*,.mkv"></label>
+<div class="esito" id="g-esame"></div>
+<div class="riga"><button id="g-via" class="si" hidden>Manda sul muro</button><button id="g-ferma" hidden>Ferma il film</button></div>
+<div class="esito" id="g-esito" aria-live="polite"></div>
+<p class="nota" id="g-numeri"></p>
+<iframe id="g-tasti" title="Telecomando: pausa, salti e volume" hidden></iframe></section>
+
 <section id="prova" hidden><h2>Prova del telefono</h2><p>Controlla che questo telefono mandi foto e video alla pagina. Niente viene caricato altrove.</p>
 <label class="foto"><span>Prova la foto</span><input id="v-foto" type="file" accept="image/*" capture="environment"></label>
 <label class="foto"><span>Prova un video di 5 secondi</span><input id="v-video" type="file" accept="video/*" capture="environment"></label>
@@ -67,7 +76,7 @@ async function manda(cosa, valore) {
   if (!r.ok) { di(t || 'Errore', true); return null; } return t || 'ok';
 }
 async function leggi() { const t = await manda('stato', ''); try { return t && JSON.parse(t); } catch (e) { return null; } }
-const NOMI = { trapezio: 'Trapezio', colore: 'Colore', suono: 'Suono', fuoco: 'Fuoco', posizioni: 'Posizioni', prova: 'Prova' };
+const NOMI = { trapezio: 'Trapezio', colore: 'Colore', suono: 'Suono', fuoco: 'Fuoco', posizioni: 'Posizioni', film: 'Film', prova: 'Prova' };
 let fissa = false; const schermata = async n => { const r = await manda('schermata', n); if (r) fissa = n !== 'via'; return r; };
 function apri(k) { for (const s of Object.keys(NOMI)) $('#' + s).hidden = s !== k; document.querySelectorAll('#menu button').forEach(b => b.setAttribute('aria-current', b.dataset.k === k)); if (fissa) schermata('via'); if (k === 'posizioni') elenco(); if (k === 'colore') coloreOra(); }
 for (const k in NOMI) { const b = document.createElement('button'); b.textContent = NOMI[k]; b.dataset.k = k; b.onclick = () => apri(k); $('#menu').append(b); }
@@ -148,10 +157,29 @@ $('#f-mostra').onclick = () => schermata('fuoco'); $('#f-via').onclick = () => s
 async function elenco() { const s = await leggi(), e = $('#p-elenco'); if (!s) return; e.textContent = ''; for (const n of s.posizioni) { const r = document.createElement('div'), a = document.createElement('button'), b = document.createElement('button'); r.className = 'riga'; r.style.gridTemplateColumns = '1fr 6rem'; r.style.gridAutoFlow = 'row'; a.textContent = n; a.className = 'si'; b.textContent = 'Togli'; a.onclick = async () => { if (await manda('posizione', 'usa ' + n)) di('Uso ' + n); }; b.onclick = async () => { if (b.textContent === 'Togli') { b.textContent = 'Sicuro?'; return; } if (await manda('posizione', 'togli ' + n)) elenco(); }; r.append(a, b); e.append(r); } if (!s.posizioni.length) e.textContent = 'Ancora nessuna.'; }
 $('#p-salva').onclick = async () => { const n = $('#p-nome').value.trim(); if (await manda('posizione', 'salva ' + n)) { $('#p-nome').value = ''; di('Salvata: ' + n); elenco(); } };
 
+/* ---------- film dal telefono ---------- */
+let scelto = null, invio = null; const mega = b => (b / 1e6).toFixed(b < 1e7 ? 1 : 0).replace('.', ',') + ' MB';
+const durata = s => { const m = Math.round(s / 60); return s < 90 ? Math.round(s) + ' secondi' : m < 90 ? m + ' minuti' : `${Math.floor(m / 60)} h ${m % 60} min`; };
+alFile('#g-file', async f => { scelto = null; $('#g-via').hidden = true; $('#g-esito').textContent = ''; $('#g-esame').textContent = 'Guardo il file…'; const o = await Formato.esamina(f);
+  if (o.no) { $('#g-esame').textContent = `Questo non va: ${o.no}.`; return; }
+  scelto = f; $('#g-esame').textContent = [`${o.video.codec} ${o.video.w}×${o.video.h}, ${o.secondi ? durata(o.secondi) + ', ' : ''}${mega(f.size)}`, ...o.avvisi].join('\n'); $('#g-via').hidden = false; }, () => !invio);
+const FINE = { '-1': 'Film fermato.', '-2': 'Il telefono è rimasto staccato troppo a lungo: film chiuso.', 0: 'Film finito.', 10: 'La lampada è spenta. Accendila con il tasto del proiettore, poi tocca di nuovo Manda.', 126: 'Il proiettore non riesce ad aprire il film.', 127: 'Sul proiettore manca il lettore.' };
+$('#g-via').onclick = () => {
+  if (!scelto || invio) return; Video.sveglio(true); $('#g-via').hidden = true; $('#g-ferma').hidden = false; $('#g-file').closest('.foto').classList.add('no'); let vel = [], ultimo = 0; const numeri = $('#g-numeri');
+  const di = t => { if (t !== ultimo) $('#g-esito').textContent = ultimo = t; };
+  invio = Video.manda(scelto, (s, d) => {
+    if (s === 'collego') di('Mi collego…'); else if (s === 'staccato') di('Ho perso il proiettore: riprovo da solo.');
+    else if (s === 'va' || s === 'attesa') { const o = performance.now(); vel.push([o, d.mandati]); vel = vel.filter(x => o - x[0] < 5000); const v = vel.length > 1 ? (d.mandati - vel[0][1]) / (o - vel[0][0]) * 1000 : 0; di(s === 'va' ? 'Il film va.' : 'Il Wi-Fi non sta dietro al film: aspetto.'); numeri.textContent = `Scorta ${mega(d.scorta)}, ${mega(v)} al secondo`; if ($('#g-tasti').hidden) { $('#g-tasti').src = '/'; $('#g-tasti').hidden = false; } }
+    else { invio = null; numeri.textContent = ''; Video.sveglio(false); $('#g-ferma').hidden = true; $('#g-via').hidden = false; $('#g-file').closest('.foto').classList.remove('no'); $('#g-tasti').hidden = true; $('#g-tasti').removeAttribute('src'); di(s === 'occupato' ? 'Un altro telefono sta già mandando un film.' : s === 'errore' ? `Mi sono fermato: ${d.motivo}.` : FINE[d.codice] || `Il lettore si è fermato (codice ${d.codice}).`); }
+  });
+};
+$('#g-ferma').onclick = () => invio && invio.ferma();
+addEventListener('beforeunload', e => { if (invio) e.preventDefault(); });
+
 /* ---------- prova del telefono ---------- */
 const nota = t => { $('#v-esito').textContent += t + '\n'; };
 const pulisci = () => { $('#v-esito').textContent = `Pagina ${window.isSecureContext ? 'con' : 'senza'} HTTPS\n`; };
 alFile('#v-foto', async f => { pulisci(); nota(`Foto ricevuta: ${f.type || 'tipo ignoto'}, ${(f.size / 1e6).toFixed(1)} MB`); const p = await pixel(f, 2000); nota(`Letta: ${p.W}×${p.H}`); const t = performance.now(), r = Geometria.trovaGriglia(grigi(p), p.w, p.h); nota((r.motivo ? 'Griglia: ' + r.motivo : `Griglia riconosciuta: ${r.punti.length} punti su 84`) + ` (${Math.round(performance.now() - t)} ms)`); nota('FOTO OK'); });
 alFile('#v-video', async f => { pulisci(); nota(`Video ricevuto: ${f.type || 'tipo ignoto'}, ${(f.size / 1e6).toFixed(1)} MB`); const a = await audio(f); let s = 0; for (const v of a.x) s += v * v; nota(`Audio letto (${a.via}): ${(a.x.length / a.sr).toFixed(1)} s a ${a.sr} Hz, livello ${(10 * Math.log10(s / a.x.length + 1e-12)).toFixed(0)} dB`); nota(s > 0 ? 'VIDEO OK' : 'Audio muto'); });
-apri(location.hash === '#prova' ? 'prova' : 'trapezio');
+apri(['prova', 'film'].find(k => location.hash === '#' + k) || 'trapezio');
 </script></body></html>
