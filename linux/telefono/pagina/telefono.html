@@ -8,16 +8,20 @@ button,.foto{display:block;width:100%;min-height:3rem;padding:.6rem;border:1px s
 button:disabled,.foto.no{opacity:.4;pointer-events:none}.si{background:#e8b339;border-color:#e8b339;color:#111;font-weight:600}nav button[aria-current=true]{border-color:#e8b339;color:#e8b339}
 .foto{position:relative;overflow:hidden}.foto input{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:2rem;cursor:pointer}.foto:focus-within,button:focus-visible{outline:3px solid #8ab4f8}
 .riga{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:.5rem;margin:.6rem 0}section>*{margin:.6rem 0}[hidden]{display:none!important}.nota{color:#bbb;font-size:.95rem}.esito{padding:.7rem;border-left:4px solid #e8b339;background:#1c1c1c;white-space:pre-line}.esito:empty{display:none}
-svg,canvas{display:block;width:100%;height:auto;background:#000;border-radius:.4rem;touch-action:none}label.val{display:grid;grid-template-columns:7.5rem 1fr 3.2rem;align-items:center;gap:.5rem}input[type=range]{width:100%;height:2.4rem}
+#t-vista{width:auto;max-width:100%;max-height:50vh;margin:.6rem auto}svg,canvas{display:block;width:100%;height:auto;background:#000;border-radius:.4rem;touch-action:none}label.val{display:grid;grid-template-columns:7.5rem 1fr 3.2rem;align-items:center;gap:.5rem}input[type=range]{width:100%;height:2.4rem}
 iframe{width:100%;height:32rem;border:1px solid #555;border-radius:.6rem}input[type=text]{width:100%;padding:.7rem;font:inherit;background:#1c1c1c;color:#eee;border:1px solid #555;border-radius:.6rem}ol{padding-left:1.3rem}#stato{position:fixed;left:0;right:0;bottom:0;padding:.7rem 1rem;background:#2b2b2b;text-align:center}#stato:empty{display:none}#stato.male{background:#7a1f1f}
 </style></head><body>
 <h1>Regolazioni del proiettore</h1>
 <nav id="menu"></nav>
 
-<section id="trapezio"><h2>Raddrizza con le foto</h2>
-<p>Serve l'HDMI acceso e l'immagine sul muro. Zoom del telefono a 1×, tutta la griglia dentro la foto.</p>
+<section id="trapezio"><h2>Raddrizza l'immagine</h2>
+<p>Serve l'HDMI acceso e l'immagine sul muro. Zoom del telefono a 1×, tutta la griglia nell'inquadratura.</p>
 <button id="t-griglia" class="si">1. Mostra la griglia</button>
-<label class="foto si no" id="t-scatta"><span>2. Prima foto: spostati a sinistra</span><input type="file" accept="image/*" capture="environment"></label>
+<label class="foto si no" id="t-gira"><span>2. Gira un video del muro</span><input type="file" accept="video/*" capture="environment"></label>
+<button id="t-diretta" class="si" hidden disabled>2. Inquadra il muro</button>
+<p class="nota" id="t-come">Un video di una decina di secondi: parti da un lato, spostati piano fino all'altro tenendo inquadrata la griglia, poi alza il telefono sopra la testa. Fermati un attimo ogni passo.</p>
+<canvas id="t-vista" width="16" height="9" hidden></canvas>
+<label class="foto no" id="t-scatta"><span>Oppure con le foto: spostati a sinistra</span><input type="file" accept="image/*" capture="environment"></label>
 <div class="esito" id="t-esito" aria-live="polite"></div>
 <div id="t-fine" hidden>
 <svg id="t-svg" viewBox="-20 -20 1064 640" role="img" aria-label="Pannello e angoli della correzione"><rect x="0" y="0" width="1024" height="600" fill="#222" stroke="#666" stroke-width="3"/><polygon fill="#e8b33933" stroke="#e8b339" stroke-width="5"/></svg>
@@ -78,7 +82,7 @@ async function manda(cosa, valore) {
 async function leggi() { const t = await manda('stato', ''); try { return t && JSON.parse(t); } catch (e) { return null; } }
 const NOMI = { trapezio: 'Trapezio', colore: 'Colore', suono: 'Suono', fuoco: 'Fuoco', posizioni: 'Posizioni', film: 'Film', prova: 'Prova' };
 let fissa = false; const schermata = async n => { const r = await manda('schermata', n); if (r) fissa = n !== 'via'; return r; };
-function apri(k) { for (const s of Object.keys(NOMI)) $('#' + s).hidden = s !== k; document.querySelectorAll('#menu button').forEach(b => b.setAttribute('aria-current', b.dataset.k === k)); if (fissa) schermata('via'); if (k === 'posizioni') elenco(); if (k === 'colore') coloreOra(); }
+function apri(k) { for (const s of Object.keys(NOMI)) $('#' + s).hidden = s !== k; document.querySelectorAll('#menu button').forEach(b => b.setAttribute('aria-current', b.dataset.k === k)); smetti = true; if (fissa) { fissa = false; campi(false); schermata('via'); } if (k === 'posizioni') elenco(); if (k === 'colore') coloreOra(); }
 for (const k in NOMI) { const b = document.createElement('button'); b.textContent = NOMI[k]; b.dataset.k = k; b.onclick = () => apri(k); $('#menu').append(b); }
 
 /* foto -> pixel. Il disegno su canvas applica gia' il verso della foto */
@@ -90,11 +94,12 @@ const grigi = p => { const g = new Uint8Array(p.w * p.h); for (let i = 0; i < g.
 function alFile(sel, fa, riapri) { const e = typeof sel === 'string' ? $(sel) : sel; e.addEventListener('change', async () => { const f = e.files[0]; if (!f) return; const l = e.closest('.foto'); l.classList.add('no'); try { await fa(f); } catch (x) { di('Non riesco a leggere il file: ' + (x.message || x), true); } finally { e.value = ''; if (!riapri || riapri()) l.classList.remove('no'); } }); }
 
 /* ---------- trapezio ---------- */
-let foto = [], ris = null, quad = null, prima = null; const LATI = ['spostati a sinistra', 'spostati a destra', 'più in alto, dal centro', 'più in basso, di lato', 'dal lato opposto', 'più vicino'];
+const giro = Raccolta(); let smetti = false, foto = [], ris = null, quad = null, prima = null; const LATI = ['spostati a sinistra', 'spostati a destra', 'più in alto, dal centro', 'più in basso, di lato', 'dal lato opposto', 'più vicino'];
 const ottiche = () => { try { const o = JSON.parse(localStorage.ottiche); return ['fp', 'cx', 'cy', 'fc', 'k1'].every(k => Number.isFinite(o[k])) ? o : null; } catch (e) { return null; } };
-function chiedi() { $('#t-scatta span').textContent = `${foto.length ? 'Altra foto' : '2. Prima foto'}: ${LATI[foto.length % LATI.length]}`; }
-function daCapo() { foto = []; ris = quad = null; $('#t-fine').hidden = true; $('#t-esito').textContent = ''; $('#t-giro').value = 0; $('#t-zoom').value = 100; chiedi(); }
-$('#t-griglia').onclick = async () => { daCapo(); const s = await leggi(); if (!s) return; prima = s.trapezio; if (await schermata('griglia')) { $('#t-scatta').classList.remove('no'); $('#t-esito').textContent = 'Se la griglia non compare, controlla che l\'HDMI sia acceso.'; } };
+function chiedi() { $('#t-scatta span').textContent = `${foto.length ? 'Altra foto' : 'Oppure con le foto'}: ${LATI[foto.length % LATI.length]}`; }
+const campi = acceso => { for (const k of ['#t-scatta', '#t-gira']) $(k).classList.toggle('no', !acceso); $('#t-diretta').disabled = !acceso; };
+function daCapo() { foto = []; giro.daCapo(); smetti = true; ris = quad = null; $('#t-fine').hidden = true; $('#t-esito').textContent = ''; $('#t-giro').value = 0; $('#t-zoom').value = 100; chiedi(); }
+$('#t-griglia').onclick = async () => { daCapo(); const s = await leggi(); if (!s) return; prima = s.trapezio; if (await schermata('griglia')) { campi(true); $('#t-esito').textContent = 'Se la griglia non compare, controlla che l\'HDMI sia acceso.'; } };
 alFile('#t-scatta input', async f => {
   $('#t-esito').textContent = 'Cerco la griglia…'; await attesa(30); const p = await pixel(f, 2000), r = Geometria.trovaGriglia(grigi(p), p.w, p.h);
   if (r.motivo) { $('#t-esito').textContent = 'Foto da rifare: ' + r.motivo + '.'; return; }
@@ -103,20 +108,58 @@ alFile('#t-scatta input', async f => {
   if (q.motivo) { $('#t-esito').textContent = 'Non torna: ' + q.motivo + '.'; if (foto.length > 3) daCapo(); return; }
   const basta = !q.ambigua && q.gradi <= .6 || foto.length >= 6; if (!basta) { $('#t-esito').textContent = `${foto.length} foto buone. Me ne serve un'altra per essere preciso: ${LATI[foto.length % LATI.length]}.`; return; }
   if (!q.salvate && !q.ambigua && q.gradi < .3) localStorage.ottiche = JSON.stringify(q.ottiche);
+  await fatto(q, `${foto.length} foto`);
+}, () => !quad && fissa);
+async function fatto(q, con) {
   ris = q; const i = q.inclinazione.map(x => Math.round(Math.abs(x))); ricalcola(); if (!quad) return; $('#t-fine').hidden = false;
-  $('#t-esito').textContent = `Fatto con ${foto.length} foto, errore stimato ${q.gradi < .1 ? 'sotto 0,1' : q.gradi.toFixed(1).replace('.', ',')} gradi.\nIl proiettore è storto di circa ${i[0]}° in orizzontale e ${i[1]}° in verticale. L'immagine usa il ${Math.round(100 * Geometria.area(quad))}% del pannello.` + (Math.max(...i) > 15 ? '\nSe riesci a metterlo un po\' più dritto e rifare, l\'immagine viene più grande.' : '');
-  $('#t-scatta').classList.add('no'); if (await applicaQuad()) await schermata('via');
-}, () => !quad);
+  $('#t-esito').textContent = `Fatto con ${con}, errore stimato ${q.gradi < .1 ? 'sotto 0,1' : q.gradi.toFixed(1).replace('.', ',')} gradi.\nIl proiettore è storto di circa ${i[0]}° in orizzontale e ${i[1]}° in verticale. L'immagine usa il ${Math.round(100 * Geometria.area(quad))}% del pannello.` + (Math.max(...i) > 15 ? '\nSe riesci a metterlo un po\' più dritto e rifare, l\'immagine viene più grande.' : '');
+  campi(false); if (await applicaQuad()) await schermata('via');
+}
+/* video o fotocamera: guarda i fotogrammi mentre passano e si ferma appena bastano. Il riconoscimento e il calcolo sono tutti qui, nel telefono */
+const vede = si => { $('#t-vista').hidden = !si; for (const k of ['#t-come', '#t-scatta', '#t-griglia']) $(k).hidden = si; }; /* mentre guarda, sullo schermo restano l'inquadratura e il consiglio */
+async function guarda(v, ora, finito) {
+  const c = $('#t-vista'), x = c.getContext('2d', { willReadFrequently: true }); let ultimo = -1, motivo = ''; smetti = false;
+  while (!smetti && !finito()) {
+    const t = ora(); if (t === ultimo || v.readyState < 2 || !v.videoWidth) { await attesa(15); continue; } ultimo = t;
+    const k = Math.min(1, 1280 / Math.max(v.videoWidth, v.videoHeight)), w = Math.round(v.videoWidth * k), h = Math.round(v.videoHeight * k); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } if (c.hidden) { vede(true); $('#t-esito').scrollIntoView({ block: 'end' }); }
+    x.drawImage(v, 0, 0, w, h); const r = Geometria.trovaGriglia(grigi({ d: x.getImageData(0, 0, w, h).data, w, h }), w, h), a = giro.aggiungi(r, w, h, t); motivo = r.motivo || '';
+    if (r.punti) { x.fillStyle = a.motivo ? '#e8b339' : '#39d353'; for (const p of r.punti) { x.beginPath(); x.arc(p[2], p[3], w / 200, 0, 7); x.fill(); } }
+    if (a.presa) { const q = giro.calcola(); if (q.pronto) return q; }
+    $('#t-esito').textContent = `Viste buone: ${giro.viste}. ` + (r.motivo ? r.motivo[0].toUpperCase() + r.motivo.slice(1) : a.motivo === 'troppo veloce' ? 'Più piano' : giro.consiglio()) + '.'; await attesa(0);
+  }
+  if (smetti) return null; const q = giro.calcola(true); return q.pronto ? q : { motivo: q.motivo || (giro.viste ? '' : motivo) };
+}
+async function chiudi(q) {
+  vede(false); if (!q) return; if (q.pronto) return fatto(q, giro.viste + ' viste');
+  $('#t-esito').textContent = (q.motivo ? 'Non torna: ' + q.motivo + '. ' : 'Non basta ancora. ') + (giro.viste && !q.motivo ? `${giro.viste > 1 ? `Le ${giro.viste} viste buone restano` : 'La vista buona resta'}. Un altro giro: ${giro.consiglio().toLowerCase()}.` : 'Riprova più piano, con tutta la griglia inquadrata.'); if (q.motivo) giro.daCapo();
+}
+alFile('#t-gira input', async f => {
+  const v = document.createElement('video'), u = URL.createObjectURL(f); v.muted = v.playsInline = true; $('#t-esito').textContent = 'Guardo il video…'; campi(false);
+  try {
+    await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error('video non leggibile')); v.src = u; v.load(); v.play().catch(() => {}); setTimeout(() => no(new Error('il video non parte')), 15000); });
+    if (v.paused && !v.ended) await v.play(); await chiudi(await guarda(v, () => v.currentTime, () => v.ended));
+  } finally { vede(false); v.pause(); v.removeAttribute('src'); v.load(); URL.revokeObjectURL(u); if (!quad && fissa) campi(true); }
+}, () => !quad && fissa);
+/* la fotocamera in diretta c'e' solo se la pagina arriva in HTTPS con un certificato di cui il telefono si fida */
+if (isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+  $('#t-gira').hidden = true; $('#t-diretta').hidden = false; $('#t-come').textContent = 'Parti da un lato, spostati piano fino all\'altro tenendo inquadrata la griglia, poi alza il telefono. Fermati un attimo ogni passo: quando basta, si ferma da solo.'; let flusso = null;
+  $('#t-diretta').onclick = async () => {
+    if (flusso) { smetti = true; return; } const v = document.createElement('video'); v.muted = v.playsInline = true;
+    try { flusso = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } }); campi(false); $('#t-diretta').disabled = false; $('#t-diretta').textContent = 'Ferma'; v.srcObject = flusso; await v.play(); await chiudi(await guarda(v, () => v.currentTime, () => !fissa || !flusso.active)); }
+    catch (e) { $('#t-gira').hidden = false; $('#t-esito').textContent = 'La fotocamera non parte: usa il video o le foto.'; }
+    finally { if (flusso) flusso.getTracks().forEach(t => t.stop()); flusso = null; v.srcObject = null; vede(false); $('#t-diretta').textContent = '2. Inquadra il muro'; campi(!quad && fissa); }
+  };
+}
 const applicaQuad = () => manda('trapezio', quad.flat().map(x => x.toFixed(1)).join(' '));
 function disegna() { const s = $('#t-svg'); s.querySelector('polygon').setAttribute('points', quad.map(p => p.join()).join(' ')); s.querySelectorAll('circle').forEach(c => c.remove()); quad.forEach((p, i) => { const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle'); c.setAttribute('cx', p[0]); c.setAttribute('cy', p[1]); c.setAttribute('r', 34); c.setAttribute('fill', '#e8b33999'); c.dataset.i = i; s.append(c); }); }
 function ricalcola() { const g = +$('#t-giro').value, z = +$('#t-zoom').value; $('#t-giro').nextElementSibling.textContent = g.toFixed(1).replace('.', ',') + '°'; $('#t-zoom').nextElementSibling.textContent = z + '%'; if (!ris) return; quad = Geometria.rettangolo(ris.ottiche, ris.n, 16 / 9, g, z / 100); if (quad) disegna(); else di('Troppo ruotato', true); }
 for (const k of ['#t-giro', '#t-zoom']) { $(k).oninput = ricalcola; $(k).onchange = () => quad && applicaQuad(); }
 { const s = $('#t-svg'); let k = -1; const dove = e => { const r = s.getBoundingClientRect(); return [Math.min(1023, Math.max(0, (e.clientX - r.left) / r.width * 1064 - 20)), Math.min(599, Math.max(0, (e.clientY - r.top) / r.height * 640 - 20))]; };
   s.addEventListener('pointerdown', e => { if (e.target.dataset.i === undefined) return; k = +e.target.dataset.i; s.setPointerCapture(e.pointerId); }); s.addEventListener('pointermove', e => { if (k < 0) return; quad[k] = dove(e); disegna(); }); s.addEventListener('pointerup', async () => { if (k < 0) return; k = -1; await applicaQuad(); }); s.addEventListener('pointercancel', () => k = -1); }
-$('#t-tieni').onclick = () => { $('#t-fine').hidden = true; $('#t-scatta').classList.add('no'); $('#t-esito').textContent = 'Correzione salvata.'; };
-$('#t-annulla').onclick = async () => { if (await manda('trapezio', prima || 'via')) { await schermata('via'); daCapo(); $('#t-scatta').classList.add('no'); di('Tornato com\'era'); } };
+$('#t-tieni').onclick = () => { $('#t-fine').hidden = true; campi(false); $('#t-esito').textContent = 'Correzione salvata.'; };
+$('#t-annulla').onclick = async () => { if (await manda('trapezio', prima || 'via')) { await schermata('via'); daCapo(); campi(false); di('Tornato com\'era'); } };
 $('#t-capo').onclick = () => { delete localStorage.ottiche; daCapo(); $('#t-griglia').click(); };
-$('#t-zero').onclick = async () => { if (await manda('trapezio', 'via')) { if (fissa) await schermata('via'); daCapo(); $('#t-scatta').classList.add('no'); di('Nessuna correzione'); } };
+$('#t-zero').onclick = async () => { if (await manda('trapezio', 'via')) { if (fissa) await schermata('via'); daCapo(); campi(false); di('Nessuna correzione'); } };
 
 /* ---------- colore ---------- */
 const CUR = [['Rosso', 50, 100, 100], ['Verde', 50, 100, 100], ['Blu', 50, 100, 100], ['Contrasto', 50, 150, 100], ['Saturazione', 50, 150, 100], ['Luminosità', -20, 20, 0]].map(([n, a, b, v]) => { const l = document.createElement('label'), i = document.createElement('input'), o = document.createElement('output'); l.className = 'val'; i.type = 'range'; i.min = a; i.max = b; i.value = o.textContent = v; i.oninput = () => o.textContent = i.value; l.append(n, i, o); $('#c-cursori').append(l); return { i, o, v }; });
