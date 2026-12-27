@@ -1,0 +1,22 @@
+#!/bin/busybox sh
+# Primo programma della base. La base NON si aggiorna via Wi-Fi: per questo da qui si torna sempre indietro.
+# Lampada gia' spenta e guardiano hardware gia' armato da `scelta`: se qualcosa si blocca, il chip si riavvia da solo.
+#  normale  -> `ota` sceglie e verifica una versione, la si apre in RAM e le si passa il comando
+#  soccorso -> (tasto, due avvii falliti, nessuna versione buona) il Linux di soccorso che sta nella base
+B=/bin/busybox
+$B mount -t proc proc /proc; $B mount -t sysfs sys /sys; $B mount -t devtmpfs dev /dev
+[ -x /bin/mount ] || $B --install -s /bin
+export PATH=/bin
+dico(){ echo "BASE: $*" > /dev/kmsg; }
+soccorso(){ dico "SOCCORSO: $*"; : > /soccorso; umount /nuova 2>/dev/null; rm -f /sistema; umount /dev; umount /sys; umount /proc; exec /init-soccorso; }
+grep -qw soccorso=1 /proc/cmdline && soccorso "chiesto all'avvio"
+i=0; while [ $i -lt 40 ] && ! grep -qsx PARTNAME=recovery /sys/class/block/*/uevent; do sleep .2; i=$((i+1)); done
+P=$(timeout 10 ota scegli /sistema 2>/scelta.txt) || P=; while read -r l; do dico "$l"; done < /scelta.txt
+case $P in A|B) ;; *) soccorso "nessuna versione buona";; esac
+mkdir -p /nuova; mount -t tmpfs -o size=300m,mode=755 sistema /nuova
+timeout 15 tar xzf /sistema -C /nuova || soccorso "sistema non aperto"
+rm -f /sistema; [ -x /nuova/init ] || soccorso "manca init"
+mkdir -p /nuova/proc /nuova/sys /nuova/dev /nuova/run; echo "$P" > /nuova/posto; cp /bin/ota /nuova/bin/ota
+dico "passo al posto $P, $(cut -d' ' -f1 /proc/uptime) s dall'avvio"
+umount /dev; umount /sys; umount /proc
+exec switch_root /nuova /init
