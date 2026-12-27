@@ -54,6 +54,7 @@ installata è in `linux/prova1/installa2/`, ma è quella precedente: film,
 telecomando e ventola arriveranno a gennaio 2027. Le guide sono in inglese:
 
 - [Uso quotidiano](docs/daily-use.md): film dal PC, telecomando, ventola
+- [Regolazioni dal telefono](docs/phone-adjustments.md): in sviluppo, provate solo in simulazione
 - [Cartelle e costruzione](docs/building.md)
 - [Note tecniche](docs/technical-notes.md): partizioni, piedini, registri
 - [Componenti](docs/components.md): provenienza e licenze

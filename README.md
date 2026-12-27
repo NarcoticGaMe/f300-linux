@@ -74,6 +74,7 @@ Over SSH:
 
 - [Safety](docs/safety.md): read this first
 - [Daily use](docs/daily-use.md): films from the PC, phone remote, fan
+- [Adjusting from a phone](docs/phone-adjustments.md): in development, simulation only
 - [How we got there](docs/journey.md): the whole story, including the mistakes
 - [What was inside Android](docs/android-findings.md)
 - [Source code and building](docs/building.md): folders, what you must supply, order
