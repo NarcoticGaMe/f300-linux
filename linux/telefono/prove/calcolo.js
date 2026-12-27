@@ -19,4 +19,9 @@ for (const [nome, k, tarato, gruppi] of [['1 foto', 1, 0, 1], ['2 foto', 2, 0, 1
   console.log(`${nome.padEnd(52)} angolo ${pct(A, .5)?.toFixed(2)} / 95% ${pct(A, .95)?.toFixed(2)} | proporzioni ${pct(B, .5)?.toFixed(2)}% / ${pct(B, .95)?.toFixed(2)}% | stimato ${pct(sigma, .5)?.toFixed(2)}, fuori 3 sigma ${D.reduce((a, b) => a + b, 0)} | ambigue ${amb} falliti ${fal} su ${N} | ${((Date.now() - t0) / N).toFixed(0)} ms`);
   if (tarato && (pct(A, .95) > 1 || fal)) male = 1;
 }
+/* ottiche salvate non piu' valide: devono essere scartate, non dare un errore silenzioso */
+for (const [nome, f] of [['giuste', o => o], ['zoom del telefono diverso del 5%', o => ({ ...o, fc: o.fc * 1.05 })], ['zoom diverso del 15%', o => ({ ...o, fc: o.fc * 1.15 })]]) {
+  let usate = 0; const e = []; for (let z = 0; z < 2 * N; z++) { const o = { fp: 1024 * un(1.1, 1.4), cx: 512 + no(12), cy: 300 + no(40), fc: un(.67, .77), k1: no(.004) }, n = [[Math.tan(un(-22, 22) / 57.3), Math.tan(un(-22, 22) / 57.3)]], r = G.calcolaCon(scena(o, n, [[-22 + no(3), 3 + no(3), 0], [22 + no(3), -3 + no(3), 0]]), f(o)); if (r.motivo) continue; if (r.salvate) usate++; if (!r.ambigua && r.gradi <= .6) e.push(errore(o, n[0], G.rettangolo(r.ottiche, r.n, 16 / 9))[0]); }
+  const p = pct(e, 1) || 0; console.log(`2 foto, ottiche salvate ${nome}: usate ${usate} su ${2 * N}, accettate ${e.length}, errore peggiore ${p.toFixed(2)}`); if (p > 2 || nome === 'giuste' && usate < 1.8 * N) male = 1;
+}
 process.exit(male);

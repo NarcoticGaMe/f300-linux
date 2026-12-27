@@ -175,18 +175,27 @@ function calcola(foto, base) {
   const S = [], fr = P => residui(P, foto, gruppi, o, sc); let combi = [[]]; for (const q of ipotesi) combi = combi.flatMap(c => q.map(n => [...c, n])); 
   for (const c of combi.slice(0, 9)) { const P = [0, 0, 0, 0, 0, ...c.flat()]; let ok = true; for (const f of foto) { const p = posa(o, c[f.g], f); if (!p) { ok = false; break; } P.push(...p.p); } if (!ok) continue; const r = affina(P, fr); if (r.P.every(isFinite)) S.push(r); }
   if (!S.length) return { motivo: 'calcolo non riuscito' };
-  S.sort((a, b) => a.c - b.c); const scegli = s => { const t = {}; NOMI.forEach((k, i) => t[k] = o[k] + s.P[i] * sc[k]); return { ottiche: t, n: [s.P[5], s.P[6]] }; }, A = scegli(S[0]);
+  S.sort((a, b) => a.c - b.c); const scegli = s => { const t = {}; NOMI.forEach((k, i) => t[k] = o[k] + s.P[i] * sc[k]); return { ottiche: t, n: [s.P[5], s.P[6]] }; };
+  /* via le soluzioni impossibili (muro a piu' di 40 gradi); se erano le migliori, le foto non bastano ancora */
+  const costo0 = S[0].c, buone = S.filter(s => { const a = scegli(s); return Math.hypot(...a.n) < .84 && rettangolo(a.ottiche, a.n, 16 / 9); }); if (!buone.length) return { motivo: 'proiettore troppo storto: raddrizzalo un po\'' };
+  const dubbia = buone[0] !== S[0]; S.length = 0; S.push(...buone); const A = scegli(S[0]); if (dubbia && S[0].c - costo0 > 100) return { motivo: 'proiettore troppo storto: raddrizzalo un po\'' };
   const np = foto.reduce((s, f) => s + 2 * f.punti.length, 0), qualita = Math.sqrt(S[0].c / np) * .5;
   if (qualita > 2.5) return { motivo: 'le foto non vanno d\'accordo: il proiettore si e\' mosso?' };
   /* un'altra soluzione quasi altrettanto buona ma diversa: serve una foto da un altro lato */
   const diversa = s => { const b = scegli(s), q = rettangolo(b.ottiche, b.n, 16 / 9), p = rettangolo(A.ottiche, A.n, 16 / 9); return !p || !q || Math.max(...p.map((z, i) => Math.hypot(z[0] - q[i][0], z[1] - q[i][1]))) > 12; };
-  const ambigua = S.slice(1).some(s => s.c - S[0].c < 25 && diversa(s));
+  const ambigua = dubbia || S.slice(1).some(s => s.c - S[0].c < 25 && diversa(s));
   /* incertezza: quanto cambierebbero gli angoli sul muro */
   const { N } = normali(S[0].P, fr), nq = S[0].P.length, C = []; for (let i = 0; i < 7; i++) C.push(risolvi(N, Array.from({ length: nq }, (_, k) => k === i ? 1 : 0)) || new Array(nq).fill(1));
-  let gradi = 0; const Q = rettangolo(A.ottiche, A.n, 16 / 9); if (!Q) return { motivo: 'proiettore troppo storto: raddrizzalo un po\'' };
+  let gradi = 0; const Q = rettangolo(A.ottiche, A.n, 16 / 9);
   const ang = P => { const b = scegli({ P }), m = muro(b.ottiche, b.n), p = Q.map(m); return p.map((z, i) => { const a = p[(i + 3) % 4], c = p[(i + 1) % 4], u = [a[0] - z[0], a[1] - z[1]], v = [c[0] - z[0], c[1] - z[1]]; return Math.acos((u[0] * v[0] + u[1] * v[1]) / Math.hypot(...u) / Math.hypot(...v)) * 180 / Math.PI; }); }, a0 = ang(S[0].P), D = []; for (let i = 0; i < 7; i++) { const P = S[0].P.slice(); P[i] += 1e-4; D.push(ang(P).map((x, k) => (x - a0[k]) / 1e-4)); }
   for (let k = 0; k < 4; k++) { let s = 0; for (let i = 0; i < 7; i++) for (let j = 0; j < 7; j++) s += D[i][k] * D[j][k] * C[i][j]; gradi = Math.max(gradi, Math.sqrt(Math.max(0, s))); }
-  return { ...A, qualita, ambigua, gradi, inclinazione: [Math.atan(A.n[0]) * 180 / Math.PI, Math.atan(A.n[1]) * 180 / Math.PI] };
+  return { ...A, costo: S[0].c, qualita, ambigua, gradi, inclinazione: [Math.atan(A.n[0]) * 180 / Math.PI, Math.atan(A.n[1]) * 180 / Math.PI] };
+}
+/* con le ottiche salvate bastano meno foto, ma solo se vanno d'accordo con queste: un altro zoom o un altro telefono darebbero un errore silenzioso.
+ * Il confronto e' sul costo: se partendo da zero le foto tornano molto meglio, le ottiche salvate non valgono. Con 3 foto o piu' non servono. */
+function calcolaCon(foto, salvate) {
+  const z = calcola(foto); if (!salvate || foto.length > 2) return z;
+  const s = calcola(foto, salvate); return s.motivo || !z.motivo && s.costo - z.costo > 12 ? z : { ...s, salvate: true };
 }
 /* il rettangolo dritto piu' grande dentro l'immagine proiettata, in punti del pannello: alto-sinistra e poi in senso orario */
 function rettangolo(o, n, forma, giro, zoom) {
@@ -199,6 +208,6 @@ function rettangolo(o, n, forma, giro, zoom) {
   const inv = omografia(q, A); return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => applica(inv, [c[0] + x * a * s, c[1] + y * b * s])).map(p => [Math.min(PW - 1, Math.max(0, p[0])), Math.min(PH - 1, Math.max(0, p[1]))]);
 }
 const area = q => Math.abs(q.reduce((s, p, i) => { const r = q[(i + 1) % 4]; return s + p[0] * r[1] - r[0] * p[1]; }, 0)) / 2 / PW / PH;
-const Geometria = { PW, PH, GR, OTTICHE, punto, omografia, applica, trovaGriglia, calcola, rettangolo, muro, sulMuro, rot, area, risolvi };
+const Geometria = { PW, PH, GR, OTTICHE, punto, omografia, applica, trovaGriglia, calcola, calcolaCon, rettangolo, muro, sulMuro, rot, area, risolvi };
 if (typeof module !== 'undefined') module.exports = Geometria; else G.Geometria = Geometria;
 })(typeof self !== 'undefined' ? self : this);

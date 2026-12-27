@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Proiettore: regolazioni</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0 auto;max-width:34rem;padding:1rem 1rem 4rem;background:#111;color:#eee;font:1.05rem/1.45 system-ui,sans-serif}
+h1{font-size:1.25rem;margin:.2rem 0 .8rem}h2{font-size:1.15rem;margin:0 0 .4rem}nav{display:grid;grid-template-columns:repeat(3,1fr);gap:.4rem;margin-bottom:1rem}
+button,.foto{display:block;width:100%;min-height:3rem;padding:.6rem;border:1px solid #555;border-radius:.6rem;background:#262626;color:#eee;font:inherit;text-align:center;cursor:pointer}
+button:disabled,.foto.no{opacity:.4;pointer-events:none}.si{background:#e8b339;border-color:#e8b339;color:#111;font-weight:600}nav button[aria-current=true]{border-color:#e8b339;color:#e8b339}
+.foto{position:relative;overflow:hidden}.foto input{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:2rem;cursor:pointer}.foto:focus-within,button:focus-visible{outline:3px solid #8ab4f8}
+.riga{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:.5rem;margin:.6rem 0}section>*{margin:.6rem 0}section[hidden]{display:none}.nota{color:#bbb;font-size:.95rem}.esito{padding:.7rem;border-left:4px solid #e8b339;background:#1c1c1c;white-space:pre-line}.esito:empty{display:none}
+svg,canvas{display:block;width:100%;height:auto;background:#000;border-radius:.4rem;touch-action:none}label.val{display:grid;grid-template-columns:7.5rem 1fr 3.2rem;align-items:center;gap:.5rem}input[type=range]{width:100%;height:2.4rem}
+input[type=text]{width:100%;padding:.7rem;font:inherit;background:#1c1c1c;color:#eee;border:1px solid #555;border-radius:.6rem}ol{padding-left:1.3rem}#stato{position:fixed;left:0;right:0;bottom:0;padding:.7rem 1rem;background:#2b2b2b;text-align:center}#stato:empty{display:none}#stato.male{background:#7a1f1f}
+</style></head><body>
+<h1>Regolazioni del proiettore</h1>
+<nav id="menu"></nav>
+
+<section id="trapezio"><h2>Raddrizza con le foto</h2>
+<p>Serve l'HDMI acceso e l'immagine sul muro. Zoom del telefono a 1×, tutta la griglia dentro la foto.</p>
+<button id="t-griglia" class="si">1. Mostra la griglia</button>
+<label class="foto si no" id="t-scatta"><span>2. Prima foto: spostati a sinistra</span><input type="file" accept="image/*" capture="environment"></label>
+<div class="esito" id="t-esito" aria-live="polite"></div>
+<div id="t-fine" hidden>
+<svg id="t-svg" viewBox="-20 -20 1064 640" role="img" aria-label="Pannello e angoli della correzione"><rect x="0" y="0" width="1024" height="600" fill="#222" stroke="#666" stroke-width="3"/><polygon fill="#e8b33933" stroke="#e8b339" stroke-width="5"/></svg>
+<p class="nota">Puoi trascinare gli angoli per l'ultimo ritocco.</p>
+<label class="val">Ruota <input id="t-giro" type="range" min="-5" max="5" step="0.1" value="0"><output>0°</output></label>
+<label class="val">Grandezza <input id="t-zoom" type="range" min="60" max="100" step="1" value="100"><output>100%</output></label>
+<div class="riga"><button id="t-tieni" class="si">Tieni</button><button id="t-annulla">Annulla</button></div></div>
+<div class="riga"><button id="t-capo">Ricomincia</button><button id="t-zero">Togli la correzione</button></div>
+</section>
+
+<section id="colore" hidden><h2>Colore del muro</h2>
+<ol class="nota"><li>Attacca un foglio bianco al muro, dentro l'immagine.</li><li>Spegni le altre luci.</li><li>Mostra il bianco e fai una foto da vicino.</li><li>Tocca il foglio, poi tre punti del muro lì accanto.</li></ol>
+<button id="c-bianco" class="si">1. Mostra il bianco</button>
+<label class="foto"><span>2. Fai la foto</span><input id="c-foto" type="file" accept="image/*" capture="environment"></label>
+<canvas id="c-tela" width="300" height="10" hidden></canvas><div class="esito" id="c-esito" aria-live="polite"></div>
+<div id="c-cursori"></div>
+<div class="riga"><button id="c-applica" class="si">Applica</button><button id="c-zero">Azzera</button></div>
+</section>
+
+<section id="suono" hidden><h2>Suono</h2>
+<div class="riga"><button data-preset="normale">Normale</button><button data-preset="voci">Voci chiare</button><button data-preset="notte">Notte</button></div>
+<h2>Misura con il telefono</h2>
+<p>Tocca il pulsante e avvia subito un video da dove ti siedi. Dopo circa 12 secondi il proiettore fa un fruscio per 10 secondi: quando finisce, ferma il video e confermalo. Conta solo l'audio, e il video resta nel telefono.</p>
+<label class="foto si"><span>Registra il video</span><input id="s-video" type="file" accept="video/*" capture="environment"></label>
+<div class="esito" id="s-esito" aria-live="polite"></div>
+<div id="s-fine" hidden><svg id="s-svg" viewBox="0 0 600 260" role="img" aria-label="Risposta prima e dopo i filtri"></svg><p class="nota">Grigio: com'è adesso. Giallo: con i filtri.</p><button id="s-applica" class="si">Applica i filtri</button></div>
+</section>
+
+<section id="fuoco" hidden><h2>Messa a fuoco</h2><p>Gira la ghiera finché distingui anche le righe più sottili al centro. Se gli angoli restano sfocati, il proiettore è troppo storto.</p>
+<div class="riga"><button id="f-mostra" class="si">Mostra le righe</button><button id="f-via">Fatto</button></div></section>
+
+<section id="posizioni" hidden><h2>Posizioni salvate</h2><p>Ognuna ricorda trapezio, colore e suono.</p><div id="p-elenco"></div>
+<input id="p-nome" type="text" maxlength="20" placeholder="Nome, per esempio Salotto" aria-label="Nome della posizione"><button id="p-salva" class="si">Salva la situazione di adesso</button></section>
+
+<section id="prova" hidden><h2>Prova del telefono</h2><p>Controlla che questo telefono mandi foto e video alla pagina. Niente viene caricato altrove.</p>
+<label class="foto"><span>Prova la foto</span><input id="v-foto" type="file" accept="image/*" capture="environment"></label>
+<label class="foto"><span>Prova un video di 5 secondi</span><input id="v-video" type="file" accept="video/*" capture="environment"></label>
+<div class="esito" id="v-esito" aria-live="polite"></div></section>
+<div id="stato" role="status"></div>
+<!--SCRIPT-->
+<script>
+'use strict';
+const $ = s => document.querySelector(s), attesa = ms => new Promise(r => setTimeout(r, ms));
+let timer; function di(t, male) { const s = $('#stato'); s.textContent = t; s.className = male ? 'male' : ''; clearTimeout(timer); timer = setTimeout(() => s.textContent = '', male ? 8000 : 3000); }
+async function manda(cosa, valore) {
+  let r, t = ''; try { r = await fetch('/telefono/' + cosa, { method: 'POST', body: valore, headers: { 'Content-Type': 'text/plain' } }); t = await r.text(); } catch (e) { di('Il proiettore non risponde', true); return null; }
+  if (!r.ok) { di(t || 'Errore', true); return null; } return t || 'ok';
+}
+async function leggi() { const t = await manda('stato', ''); try { return t && JSON.parse(t); } catch (e) { return null; } }
+const NOMI = { trapezio: 'Trapezio', colore: 'Colore', suono: 'Suono', fuoco: 'Fuoco', posizioni: 'Posizioni', prova: 'Prova' };
+let fissa = false; const schermata = async n => { const r = await manda('schermata', n); if (r) fissa = n !== 'via'; return r; };
+function apri(k) { for (const s of Object.keys(NOMI)) $('#' + s).hidden = s !== k; document.querySelectorAll('#menu button').forEach(b => b.setAttribute('aria-current', b.dataset.k === k)); if (fissa) schermata('via'); if (k === 'posizioni') elenco(); if (k === 'colore') coloreOra(); }
+for (const k in NOMI) { const b = document.createElement('button'); b.textContent = NOMI[k]; b.dataset.k = k; b.onclick = () => apri(k); $('#menu').append(b); }
+
+/* foto -> pixel. Il disegno su canvas applica gia' il verso della foto */
+async function pixel(file, lato) {
+  const u = URL.createObjectURL(file), i = new Image(); try { i.src = u; await i.decode(); const k = Math.min(1, lato / Math.max(i.naturalWidth, i.naturalHeight)), w = Math.round(i.naturalWidth * k), h = Math.round(i.naturalHeight * k), c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(i, 0, 0, w, h); return { d: x.getImageData(0, 0, w, h).data, w, h, W: i.naturalWidth, H: i.naturalHeight, c }; } finally { URL.revokeObjectURL(u); }
+}
+const grigi = p => { const g = new Uint8Array(p.w * p.h); for (let i = 0; i < g.length; i++) g[i] = (p.d[4 * i] * 54 + p.d[4 * i + 1] * 183 + p.d[4 * i + 2] * 19) >> 8; return g; };
+/* lo stesso file puo' essere scelto due volte: si svuota il campo dopo averlo letto */
+function alFile(sel, fa, riapri) { const e = typeof sel === 'string' ? $(sel) : sel; e.addEventListener('change', async () => { const f = e.files[0]; if (!f) return; const l = e.closest('.foto'); l.classList.add('no'); try { await fa(f); } catch (x) { di('Non riesco a leggere il file: ' + (x.message || x), true); } finally { e.value = ''; if (!riapri || riapri()) l.classList.remove('no'); } }); }
+
+/* ---------- trapezio ---------- */
+let foto = [], ris = null, quad = null, prima = null; const LATI = ['spostati a sinistra', 'spostati a destra', 'più in alto, dal centro', 'più in basso, di lato', 'dal lato opposto', 'più vicino'];
+const ottiche = () => { try { const o = JSON.parse(localStorage.ottiche); return ['fp', 'cx', 'cy', 'fc', 'k1'].every(k => Number.isFinite(o[k])) ? o : null; } catch (e) { return null; } };
+function chiedi() { $('#t-scatta span').textContent = `${foto.length ? 'Altra foto' : '2. Prima foto'}: ${LATI[foto.length % LATI.length]}`; }
+function daCapo() { foto = []; ris = quad = null; $('#t-fine').hidden = true; $('#t-esito').textContent = ''; $('#t-giro').value = 0; $('#t-zoom').value = 100; chiedi(); }
+$('#t-griglia').onclick = async () => { daCapo(); const s = await leggi(); if (!s) return; prima = s.trapezio; if (await schermata('griglia')) { $('#t-scatta').classList.remove('no'); $('#t-esito').textContent = 'Se la griglia non compare, controlla che l\'HDMI sia acceso.'; } };
+alFile('#t-scatta input', async f => {
+  $('#t-esito').textContent = 'Cerco la griglia…'; await attesa(30); const p = await pixel(f, 2000), r = Geometria.trovaGriglia(grigi(p), p.w, p.h);
+  if (r.motivo) { $('#t-esito').textContent = 'Foto da rifare: ' + r.motivo + '.'; return; }
+  foto.push({ punti: r.punti, w: p.w, h: p.h }); chiedi(); if (foto.length < 2) { $('#t-esito').textContent = `Vista: ${r.punti.length} punti su 84. Ora una seconda foto dall'altro lato.`; return; }
+  const q = Geometria.calcolaCon(foto, ottiche());
+  if (q.motivo) { $('#t-esito').textContent = 'Non torna: ' + q.motivo + '.'; if (foto.length > 3) daCapo(); return; }
+  const basta = !q.ambigua && q.gradi <= .6 || foto.length >= 6; if (!basta) { $('#t-esito').textContent = `${foto.length} foto buone. Me ne serve un'altra per essere preciso: ${LATI[foto.length % LATI.length]}.`; return; }
+  if (!q.salvate && !q.ambigua && q.gradi < .3) localStorage.ottiche = JSON.stringify(q.ottiche);
+  ris = q; const i = q.inclinazione.map(x => Math.round(Math.abs(x))); ricalcola(); if (!quad) return; $('#t-fine').hidden = false;
+  $('#t-esito').textContent = `Fatto con ${foto.length} foto, errore stimato ${q.gradi < .1 ? 'sotto 0,1' : q.gradi.toFixed(1).replace('.', ',')} gradi.\nIl proiettore è storto di circa ${i[0]}° in orizzontale e ${i[1]}° in verticale. L'immagine usa il ${Math.round(100 * Geometria.area(quad))}% del pannello.` + (Math.max(...i) > 15 ? '\nSe riesci a metterlo un po\' più dritto e rifare, l\'immagine viene più grande.' : '');
+  $('#t-scatta').classList.add('no'); if (await applicaQuad()) await schermata('via');
+}, () => !quad);
+const applicaQuad = () => manda('trapezio', quad.flat().map(x => x.toFixed(1)).join(' '));
+function disegna() { const s = $('#t-svg'); s.querySelector('polygon').setAttribute('points', quad.map(p => p.join()).join(' ')); s.querySelectorAll('circle').forEach(c => c.remove()); quad.forEach((p, i) => { const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle'); c.setAttribute('cx', p[0]); c.setAttribute('cy', p[1]); c.setAttribute('r', 34); c.setAttribute('fill', '#e8b33999'); c.dataset.i = i; s.append(c); }); }
+function ricalcola() { const g = +$('#t-giro').value, z = +$('#t-zoom').value; $('#t-giro').nextElementSibling.textContent = g.toFixed(1).replace('.', ',') + '°'; $('#t-zoom').nextElementSibling.textContent = z + '%'; if (!ris) return; quad = Geometria.rettangolo(ris.ottiche, ris.n, 16 / 9, g, z / 100); if (quad) disegna(); else di('Troppo ruotato', true); }
+for (const k of ['#t-giro', '#t-zoom']) { $(k).oninput = ricalcola; $(k).onchange = () => quad && applicaQuad(); }
+{ const s = $('#t-svg'); let k = -1; const dove = e => { const r = s.getBoundingClientRect(); return [Math.min(1023, Math.max(0, (e.clientX - r.left) / r.width * 1064 - 20)), Math.min(599, Math.max(0, (e.clientY - r.top) / r.height * 640 - 20))]; };
+  s.addEventListener('pointerdown', e => { if (e.target.dataset.i === undefined) return; k = +e.target.dataset.i; s.setPointerCapture(e.pointerId); }); s.addEventListener('pointermove', e => { if (k < 0) return; quad[k] = dove(e); disegna(); }); s.addEventListener('pointerup', async () => { if (k < 0) return; k = -1; await applicaQuad(); }); s.addEventListener('pointercancel', () => k = -1); }
+$('#t-tieni').onclick = () => { $('#t-fine').hidden = true; $('#t-scatta').classList.add('no'); $('#t-esito').textContent = 'Correzione salvata.'; };
+$('#t-annulla').onclick = async () => { if (await manda('trapezio', prima || 'via')) { await schermata('via'); daCapo(); $('#t-scatta').classList.add('no'); di('Tornato com\'era'); } };
+$('#t-capo').onclick = () => { delete localStorage.ottiche; daCapo(); $('#t-griglia').click(); };
+$('#t-zero').onclick = async () => { if (await manda('trapezio', 'via')) { if (fissa) await schermata('via'); daCapo(); $('#t-scatta').classList.add('no'); di('Nessuna correzione'); } };
+
+/* ---------- colore ---------- */
+const CUR = [['Rosso', 50, 100, 100], ['Verde', 50, 100, 100], ['Blu', 50, 100, 100], ['Contrasto', 50, 150, 100], ['Saturazione', 50, 150, 100], ['Luminosità', -20, 20, 0]].map(([n, a, b, v]) => { const l = document.createElement('label'), i = document.createElement('input'), o = document.createElement('output'); l.className = 'val'; i.type = 'range'; i.min = a; i.max = b; i.value = o.textContent = v; i.oninput = () => o.textContent = i.value; l.append(n, i, o); $('#c-cursori').append(l); return { i, o, v }; });
+const metti = v => CUR.forEach((c, k) => { c.i.value = c.o.textContent = v[k]; });
+async function coloreOra() { const s = await leggi(); if (s) metti(s.colore ? s.colore.split(' ') : CUR.map(c => c.v)); }
+let cf = null, tocchi = []; $('#c-bianco').onclick = () => schermata('bianco');
+alFile('#c-foto', async f => { cf = await pixel(f, 1200); tocchi = []; const t = $('#c-tela'); t.width = cf.w; t.height = cf.h; t.hidden = false; t.getContext('2d').drawImage(cf.c, 0, 0); $('#c-esito').textContent = 'Tocca il foglio bianco.'; });
+$('#c-tela').onclick = e => {
+  if (!cf || tocchi.length > 3) return; const t = $('#c-tela'), r = t.getBoundingClientRect(), x = Math.round((e.clientX - r.left) / r.width * cf.w), y = Math.round((e.clientY - r.top) / r.height * cf.h), q = Math.round(cf.w / 70), g = t.getContext('2d'); g.lineWidth = cf.w / 200; g.strokeStyle = tocchi.length ? '#e33' : '#26f'; g.strokeRect(x - q, y - q, 2 * q, 2 * q);
+  tocchi.push(Colore.campione(cf.d, cf.w, cf.h, x, y, q)); if (tocchi.length < 4) { $('#c-esito').textContent = `Ora tocca il muro vicino al foglio (${tocchi.length} di 3).`; return; }
+  const k = Colore.guadagni([tocchi[0]], tocchi.slice(1), .75); if (k.motivo) { $('#c-esito').textContent = 'Da rifare: ' + k.motivo + '.'; return; }
+  metti([...k.g, ...CUR.slice(3).map(c => c.i.value)]); $('#c-esito').textContent = `Rosso ${k.g[0]}%, verde ${k.g[1]}%, blu ${k.g[2]}%. L'immagine perde circa il ${Math.round(100 - k.luce)}% di luce.` + (k.completo ? '' : ' Il muro è molto colorato: correggo solo in parte, per non scurire troppo.') + ' Tocca Applica per vedere.';
+};
+$('#c-applica').onclick = async () => { if (await manda('colore', CUR.map(c => c.i.value).join(' '))) { await schermata('via'); di('Colore applicato'); } };
+$('#c-zero').onclick = async () => { if (await manda('colore', 'via')) { metti(CUR.map(c => c.v)); await schermata('via'); di('Colore di fabbrica'); } };
+
+/* ---------- suono ---------- */
+document.querySelectorAll('[data-preset]').forEach(b => b.onclick = async () => { if (await manda('suono', Suono.PRESET[b.dataset.preset])) di('Suono: ' + b.textContent); });
+async function audio(file) { /* prima strada: decodifica diretta; seconda: si ascolta il video a volume zero e si raccolgono i campioni */
+  const A = window.AudioContext || window.webkitAudioContext, x = new A();
+  try { try { const b = await x.decodeAudioData(await file.arrayBuffer()); return { x: b.getChannelData(0), sr: b.sampleRate, via: 'diretta' }; } catch (e) { /* si prova l'altra */ }
+    const v = document.createElement('video'), u = URL.createObjectURL(file), pezzi = []; v.playsInline = true; v.src = u; await x.resume(); const s = x.createMediaElementSource(v), p = x.createScriptProcessor(4096, 1, 1); p.onaudioprocess = e => pezzi.push(new Float32Array(e.inputBuffer.getChannelData(0))); s.connect(p); p.connect(x.destination);
+    try { await v.play(); await new Promise((ok, no) => { v.onended = ok; v.onerror = () => no(new Error('video non leggibile')); }); } finally { URL.revokeObjectURL(u); } const n = pezzi.reduce((a, b) => a + b.length, 0), o = new Float32Array(n); let k = 0; for (const q of pezzi) { o.set(q, k); k += q.length; } if (!n) throw new Error('nessun audio'); return { x: o, sr: x.sampleRate, via: 'ascolto' };
+  } finally { x.close(); }
+}
+let fil = null; $('#s-video').addEventListener('click', () => manda('rumore', '1'));
+alFile('#s-video', async f => {
+  $('#s-fine').hidden = true; $('#s-esito').textContent = 'Ascolto la registrazione…'; const a = await audio(f), m = Suono.misura(a.x, a.sr); if (m.motivo) { $('#s-esito').textContent = 'Da rifare: ' + m.motivo + '.'; return; }
+  fil = Suono.filtri(m); $('#s-esito').textContent = `Misurati ${m.secondi.toFixed(0)} secondi. ${fil.filtri.length ? 'Filtri proposti: ' + fil.filtri.length : 'Il suono è già equilibrato'}. Sotto i ${fil.taglio} Hz taglio: l'altoparlante non ci arriva.`;
+  const B = Suono.BANDE, X = i => 20 + i * 560 / (B.length - 1), Y = d => Math.max(5, Math.min(235, 110 - d * 5)), s = $('#s-svg'); s.textContent = ''; const el = (t, o, x) => { const e = document.createElementNS('http://www.w3.org/2000/svg', t); for (const k in o) e.setAttribute(k, o[k]); if (x) e.textContent = x; s.append(e); };
+  for (const d of [-20, -10, 0, 10, 20]) el('line', { x1: 20, x2: 580, y1: Y(d), y2: Y(d), stroke: d ? '#333' : '#666' }); for (const [q, n] of [[0, '100 Hz'], [10, '1 kHz'], [20, '10 kHz']]) el('text', { x: X(q), y: 256, fill: '#aaa', 'font-size': 15, 'text-anchor': q ? 'middle' : 'start' }, n);
+  for (const [v, c] of [[m.db, '#999'], [fil.dopo, '#e8b339']]) el('polyline', { points: v.map((d, i) => X(i) + ',' + Y(d)).join(' '), fill: 'none', stroke: c, 'stroke-width': 4 }); $('#s-fine').hidden = false;
+});
+$('#s-applica').onclick = async () => { if (fil && await manda('suono', fil.testo)) di('Filtri applicati'); };
+
+/* ---------- fuoco e posizioni ---------- */
+$('#f-mostra').onclick = () => schermata('fuoco'); $('#f-via').onclick = () => schermata('via');
+async function elenco() { const s = await leggi(), e = $('#p-elenco'); if (!s) return; e.textContent = ''; for (const n of s.posizioni) { const r = document.createElement('div'), a = document.createElement('button'), b = document.createElement('button'); r.className = 'riga'; r.style.gridTemplateColumns = '1fr 6rem'; r.style.gridAutoFlow = 'row'; a.textContent = n; a.className = 'si'; b.textContent = 'Togli'; a.onclick = async () => { if (await manda('posizione', 'usa ' + n)) di('Uso ' + n); }; b.onclick = async () => { if (b.textContent === 'Togli') { b.textContent = 'Sicuro?'; return; } if (await manda('posizione', 'togli ' + n)) elenco(); }; r.append(a, b); e.append(r); } if (!s.posizioni.length) e.textContent = 'Ancora nessuna.'; }
+$('#p-salva').onclick = async () => { const n = $('#p-nome').value.trim(); if (await manda('posizione', 'salva ' + n)) { $('#p-nome').value = ''; di('Salvata: ' + n); elenco(); } };
+
+/* ---------- prova del telefono ---------- */
+const nota = t => { $('#v-esito').textContent += t + '\n'; };
+const pulisci = () => { $('#v-esito').textContent = `Pagina ${window.isSecureContext ? 'con' : 'senza'} HTTPS\n`; };
+alFile('#v-foto', async f => { pulisci(); nota(`Foto ricevuta: ${f.type || 'tipo ignoto'}, ${(f.size / 1e6).toFixed(1)} MB`); const p = await pixel(f, 2000); nota(`Letta: ${p.W}×${p.H}`); const t = performance.now(), r = Geometria.trovaGriglia(grigi(p), p.w, p.h); nota((r.motivo ? 'Griglia: ' + r.motivo : `Griglia riconosciuta: ${r.punti.length} punti su 84`) + ` (${Math.round(performance.now() - t)} ms)`); nota('FOTO OK'); });
+alFile('#v-video', async f => { pulisci(); nota(`Video ricevuto: ${f.type || 'tipo ignoto'}, ${(f.size / 1e6).toFixed(1)} MB`); const a = await audio(f); let s = 0; for (const v of a.x) s += v * v; nota(`Audio letto (${a.via}): ${(a.x.length / a.sr).toFixed(1)} s a ${a.sr} Hz, livello ${(10 * Math.log10(s / a.x.length + 1e-12)).toFixed(0)} dB`); nota(s > 0 ? 'VIDEO OK' : 'Audio muto'); });
+apri(location.hash === '#prova' ? 'prova' : 'trapezio');
+</script></body></html>
